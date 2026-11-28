@@ -90,6 +90,11 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 #gate button{width:100%;margin-top:12px}
 #gateErr{min-height:1.5em;margin:12px 0 0;color:var(--yel)}
 .note button{min-height:32px;margin-left:8px}
+.mixh{font:800 22px 'Barlow Condensed',sans-serif;margin:32px 0 2px}
+.mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px;margin-top:12px}
+.mix div{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px}.mix .bar{flex-basis:100%;height:6px}
+.acts select{min-height:36px;padding:4px 10px;font-size:13px;border-color:var(--line)}
+@media(max-width:800px){.mix{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -116,7 +121,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
         <select id="pick" aria-label="Pick count" style="width:auto"><option value="0">Pick: auto</option><option value="1">Pick 1</option><option value="2">Pick 2</option><option value="3">Pick 3</option></select>
       </div>
       <div class="row">
-        <input type="text" id="tags" placeholder="Tags, comma separated (stay on for the next card)" aria-label="Tags">
+        <select id="cat" aria-label="Answer category" style="width:auto"></select>
+        <input type="text" id="tags" placeholder="Tags, comma separated (stay on for the next card)" aria-label="Tags" style="flex:1">
       </div>
       <div class="row">
         <button class="solid" id="add" disabled>Connecting…</button>
@@ -127,6 +133,9 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   </div>
   <div class="left"><div id="left"></div><button class="solid" id="diceTop">Test the deck</button></div>
   <div class="meters" id="meters"></div>
+  <h3 class="mixh">Answer mix</h3>
+  <p class="hint" style="margin:0">Targets follow the Cards Against Humanity main deck (a 300-card sample), scaled to 500 answers.</p>
+  <div class="mix" id="mix"></div>
 </div></section>
 
 <section class="band test" id="dealSec"><div class="wrap">
@@ -166,6 +175,12 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TARGET={p1:85,p2:12,p3:3,w:500};
+// An answer's category is one of its tags. Shares (%) sum to 100.
+const CATS=[['Actions',18],['Sex & body',15],['People',14],['Ideas',13],['Things',10],['Famous people',7],['History & institutions',7],['Brands',6],['Pop culture',4],['Food & drink',3],['Animals',2],['Places',1]];
+const CATSET=new Set(CATS.map(c=>c[0]));
+const catOf=c=>(c.tags||[]).find(t=>CATSET.has(t))||'';
+const withCat=(tags,cat,type)=>{const t=tags.filter(x=>!CATSET.has(x));return(type==='white'&&cat?[cat,...t]:t).slice(0,10)};
+const catOpts=sel=>'<option value="">No category</option>'+CATS.map(([n])=>`<option${n===sel?' selected':''}>${esc(n)}</option>`).join('');
 let cards=[],store=null,mode='auto',editing=null,fType='all',dealt=null;
 const pending=new Set();
 const blanks=t=>(t.match(/_{2,}/g)||[]).length;
@@ -191,6 +206,7 @@ function lint(c,dupes){
   if(c.type==='black'&&!b&&!isQ(c.text))out.push('no blank');
   if(c.type==='black'&&b&&b!==c.pick)out.push('pick ≠ blanks');
   if(dupes.get(norm(c.text))>1)out.push('duplicate');
+  if(c.type==='white'&&!catOf(c))out.push('no category');
   return out;
 }
 function counts(){
@@ -202,6 +218,9 @@ function renderMeters(){
   const go=k=>Math.max(0,TARGET[k]-n[k]),tot=Object.keys(TARGET).reduce((s,k)=>s+go(k),0),bk=go('p1')+go('p2')+go('p3');
   $('#left').innerHTML=tot?`<b>${tot} cards left to write</b><span>${bk} prompt (${go('p1')} Pick 1 · ${go('p2')} Pick 2 · ${go('p3')} Pick 3) and ${go('w')} answer cards. Cut cards don’t count.</span>`:`<b>Target reached</b><span>Every slot is filled. Now cut the weak ones and write better ones.</span>`;
   $('#meters').innerHTML=Object.keys(L).map(k=>`<div class="m"><b>${n[k]} <small style="font-size:14px;opacity:.8">/ ${TARGET[k]}</small></b><span>${L[k]}</span><div class="bar"><i style="width:${Math.min(100,n[k]/TARGET[k]*100)}%"></i></div><em>${go(k)?go(k)+' to go':'Done'}</em></div>`).join('');
+  const cc=new Map();cards.forEach(c=>{if(c.status!=='cut'&&c.type==='white'){const k=catOf(c);cc.set(k,(cc.get(k)||0)+1)}});
+  $('#mix').innerHTML=CATS.map(([name,pct])=>{const t=Math.round(pct*TARGET.w/100),k=cc.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div></div>`}).join('')
+    +(cc.get('')?`<p class="hint" style="grid-column:1/-1;margin:0">${cc.get('')} answer cards have no category yet.</p>`:'');
 }
 function renderDeck(){
   const st=$('#fStatus').value,q=norm($('#fSearch').value);
@@ -213,8 +232,9 @@ function renderDeck(){
   $('#deck').innerHTML=list.map(c=>{
     const ro=!store;
     const sb=['keep','draft','cut'].map(s=>`<button data-act="${s}" data-id="${esc(c.id)}" aria-pressed="${c.status===s}" ${ro?'disabled':''}>${s[0].toUpperCase()+s.slice(1)}</button>`).join('');
-    const tg=(c.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
-    return `<div class="item ${c.status==='cut'?'cut':''}">${cardHTML(c)}<div class="tags">${tg}</div><div class="acts">${sb}<button data-act="edit" data-id="${esc(c.id)}" ${ro?'disabled':''}>Edit</button><button class="del" data-act="del" data-id="${esc(c.id)}" ${ro?'disabled':''}>Delete</button></div></div>`;
+    const tg=(c.tags||[]).filter(t=>!CATSET.has(t)).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
+    const cs=c.type==='white'?`<select data-cat="${esc(c.id)}" aria-label="Category" ${ro?'disabled':''}>${catOpts(catOf(c))}</select>`:'';
+    return `<div class="item ${c.status==='cut'?'cut':''}">${cardHTML(c)}<div class="tags">${tg}</div><div class="acts">${cs}${sb}<button data-act="edit" data-id="${esc(c.id)}" ${ro?'disabled':''}>Edit</button><button class="del" data-act="del" data-id="${esc(c.id)}" ${ro?'disabled':''}>Delete</button></div></div>`;
   }).join('');
 }
 function render(){renderMeters();renderDeck();if(!dealt)deal()}
@@ -229,17 +249,17 @@ function setMode(m){mode=m;$$('.seg button').forEach(b=>b.setAttribute('aria-pre
 
 async function addFromInput(){
   if(!store)return;
-  const raw=$('#txt').value,tags=$('#tags').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const raw=$('#txt').value,cat=$('#cat').value,tags=$('#tags').value.split(',').map(s=>s.trim().slice(0,40)).filter(Boolean);
   const lines=raw.split('\n').map(s=>s.trim()).filter(Boolean);
   if(!lines.length)return;
   const btn=$('#add');btn.disabled=true;
   try{
     if(editing){
       const old=cards.find(c=>c.id===editing);
-      if(old){const c={...old,text:lines.join(' ').slice(0,500),...classify(lines.join(' ')),tags:tags.slice(0,10).map(t=>t.slice(0,40)),updated:Date.now()};await store.put(c)}
+      if(old){const k=classify(lines.join(' '));await store.put({...old,text:lines.join(' ').slice(0,500),...k,tags:withCat(tags,cat,k.type),updated:Date.now()})}
       endEdit();toast('Card saved');
     }else{
-      await store.putMany(lines.map(l=>({id:uid(),text:l.slice(0,500),...classify(l,lines.length>1?'auto':mode,lines.length>1?0:undefined),status:'draft',tags:tags.slice(0,10).map(t=>t.slice(0,40)),created:Date.now()})));
+      await store.putMany(lines.map(l=>{const k=classify(l,lines.length>1?'auto':mode,lines.length>1?0:undefined);return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCat(tags,cat,k.type),created:Date.now()}}));
       toast(lines.length>1?`${lines.length} cards added`:'Card added');
     }
     $('#txt').value='';preview();
@@ -247,7 +267,7 @@ async function addFromInput(){
   btn.disabled=false;$('#txt').focus();
 }
 function startEdit(c){
-  editing=c.id;$('#txt').value=c.text;$('#tags').value=(c.tags||[]).join(', ');
+  editing=c.id;$('#txt').value=c.text;$('#tags').value=(c.tags||[]).filter(t=>!CATSET.has(t)).join(', ');$('#cat').value=catOf(c);
   const own=c.type==='black'&&c.pick!==classify(c.text,c.type,0).pick;
   $('#pick').value=own?String(c.pick):'0';setMode(c.type);
   $('#add').textContent='Save card';$('#cancel').hidden=false;preview();
@@ -382,6 +402,14 @@ $('#txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.prev
 $('#add').onclick=addFromInput;
 $('#cancel').onclick=()=>{endEdit();$('#txt').value='';preview()};
 $$('.tabs button').forEach(b=>b.onclick=()=>{fType=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderDeck()});
+$('#cat').innerHTML=catOpts('');
+$('#deck').addEventListener('change',async e=>{
+  const s=e.target.closest('select[data-cat]');if(!s||!store)return;
+  const c=cards.find(x=>x.id===s.dataset.cat);if(!c||pending.has(c.id))return;
+  pending.add(c.id);
+  try{await store.put({...c,tags:withCat(c.tags||[],s.value,c.type),updated:Date.now()})}catch(err){toast(saveError(err));renderDeck()}
+  pending.delete(c.id);
+});
 $('#fStatus').onchange=renderDeck;$('#fSearch').addEventListener('input',renderDeck);
 $('#dealBtn').onclick=deal;
 $('#diceTop').onclick=()=>{deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};$('#incD').onchange=()=>deal();
