@@ -47,13 +47,15 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .bar{height:8px;border-radius:8px;background:rgba(0,0,0,.25);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--yel)}
 .left{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-top:32px;padding-top:24px;border-top:2px solid rgba(255,255,255,.25)}
 .left b{font:800 clamp(28px,3.6vw,42px)/1 'Barlow Condensed',sans-serif;display:block}.left span{opacity:.9;font-size:15px}
-.dice{display:inline-flex;gap:10px;align-items:center}.dice svg{width:26px;height:26px;flex:none}
-.dice.roll svg{animation:roll .5s ease-out}@keyframes roll{to{transform:rotate(360deg)}}
 .m em{font-style:normal;font-size:13px;display:block;margin-top:4px;opacity:.95}
 .note{background:var(--yel);color:var(--blk);border-radius:12px;padding:10px 14px;margin:0 0 18px;font-size:14px}
 .test{background:var(--table2);color:#fff}
-.deal{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:center}
-.deal .card{min-height:180px;font-size:clamp(20px,2.3vw,26px)}
+#dealCard{min-height:150px;font-size:clamp(20px,2.3vw,28px);margin-bottom:22px}
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-bottom:6px}
+.hand button.card{min-height:110px;padding:14px 14px 14px;font-size:17px;text-align:left;border:0;cursor:pointer;transition:transform .12s}
+.hand button.card:hover:not(:disabled){transform:translateY(-4px)}
+.hand button.card:disabled{opacity:.5;cursor:default}
+#dealInfo{opacity:.85;font-size:14px}
 .deal mark{background:var(--wht);color:var(--bin);border-radius:8px;padding:0 .25em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0 14px}
 .filters{display:grid;grid-template-columns:auto minmax(0,180px) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:20px}
@@ -75,8 +77,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 #out{min-height:220px;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--chip);color:var(--ink);border:1px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}.big{transform:none}.dice.roll svg{animation:none}}
-@media(max-width:800px){.grid,.deal{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(0,1fr)}.big{min-height:200px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}.big{transform:none}.hand button.card{transition:none}}
+@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(0,1fr)}.big{min-height:200px}}
 #gate{position:fixed;inset:0;z-index:5;background:var(--table);color:#fff;display:grid;place-items:center;padding:16px}
 #gate[hidden]{display:none}
 #gate form{width:min(360px,100%)}
@@ -119,20 +121,17 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
     </div>
     <div><div id="preview" class="card white big empty" aria-live="polite">Your card appears here.</div></div>
   </div>
-  <div class="left"><div id="left"></div><button class="solid dice" id="diceTop"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="2" width="22" height="22" rx="6" fill="#fff" stroke="#141111" stroke-width="2"/><g fill="#141111"><circle cx="8" cy="8" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="13" cy="13" r="2"/><circle cx="8" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></g></svg>Roll a matchup</button></div>
+  <div class="left"><div id="left"></div><button class="solid" id="diceTop">Test the deck</button></div>
   <div class="meters" id="meters"></div>
 </div></section>
 
 <section class="band test" id="dealSec"><div class="wrap">
   <h2>Test deal</h2>
-  <div class="deal">
-    <div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
-    <div>
-      <p style="margin:0 0 10px">Deals a random prompt card with random answers, the way a round would read out loud.</p>
-      <div class="row"><button class="solid dice" id="dealBtn"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="2" width="22" height="22" rx="6" fill="#fff" stroke="#141111" stroke-width="2"/><g fill="#141111"><circle cx="8" cy="8" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="13" cy="13" r="2"/><circle cx="8" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></g></svg>Roll</button><button id="reWhite">New answers only</button></div>
-      <label style="margin-top:14px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="incD" checked> Include drafts, not only kept cards</label>
-    </div>
-  </div>
+  <p style="margin:0 0 14px">You get one prompt and ten answers. Pick the best fit (as many as the prompt asks), then the next round is dealt.</p>
+  <div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
+  <div class="hand" id="hand"></div>
+  <div class="row"><button id="dealBtn">Skip this prompt</button><span id="dealInfo"></span>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-left:auto"><input type="checkbox" id="incD" checked> Include drafts, not only kept cards</label></div>
 </div></section>
 
 <section class="band"><div class="wrap">
@@ -252,17 +251,34 @@ function startEdit(c){
 }
 function endEdit(){editing=null;$('#add').textContent='Add card';$('#cancel').hidden=true;$('#pick').value='0';setMode('auto')}
 
-function deal(keepBlack){
+function fill(b,ws){
+  let i=0;const m=t=>`<mark>${esc(t)}</mark>`;
+  let h=esc(b.text).replace(/_{2,}/g,()=>i<ws.length?m(ws[i++]):'<span class="blank"></span>');
+  if(!blanks(b.text)&&ws.length)h+='<br><br>'+ws.map(m).join(' + ');
+  return h+`<div class="foot"><span class="logo">NE NU</span><span>Pick ${b.pick}</span></div>`;
+}
+const clean=t=>t.replace(/[.!]\s*$/,'');
+function deal(){
   const inc=$('#incD').checked,pool=cards.filter(c=>c.status==='keep'||(inc&&c.status==='draft'));
   const bl=pool.filter(c=>c.type==='black'),wh=pool.filter(c=>c.type==='white'),el=$('#dealCard');
-  if(!bl.length||!wh.length){el.textContent='Add at least one prompt and one answer card, then deal.';dealt=null;return}
-  const b=keepBlack&&dealt&&bl.find(c=>c.id===dealt.id)||bl[Math.floor(Math.random()*bl.length)];dealt=b;
-  const ws=[...wh].sort(()=>Math.random()-.5).slice(0,b.pick).map(w=>w.text.replace(/[.!]\s*$/,''));
-  let i=0;const m=t=>`<mark>${esc(t)}</mark>`;
-  let h=esc(b.text).replace(/_{2,}/g,()=>m(ws[i++]||'…'));
-  if(!blanks(b.text))h+='<br><br>'+ws.map(m).join(' + ');
-  el.innerHTML=h+`<div class="foot"><span class="logo">NE NU</span><span>Pick ${b.pick}</span></div>`;
+  clearTimeout(deal.t);
+  if(!bl.length||!wh.length){el.textContent='Add at least one prompt and one answer card, then deal.';$('#hand').innerHTML='';$('#dealInfo').textContent='';dealt=null;return}
+  const b=bl[Math.floor(Math.random()*bl.length)];
+  const hand=[...wh].sort(()=>Math.random()-.5).slice(0,10);
+  dealt={b,hand,picks:[]};drawDeal();
 }
+function drawDeal(done){
+  const {b,hand,picks}=dealt;
+  $('#dealCard').innerHTML=fill(b,picks.map(i=>clean(hand[i].text)));
+  $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}</button>`).join('');
+  $('#dealInfo').textContent=done?'Next round…':`Choose ${b.pick-picks.length} more`;
+}
+$('#hand').addEventListener('click',e=>{
+  const bt=e.target.closest('button[data-i]');if(!bt||!dealt||dealt.picks.length>=dealt.b.pick)return;
+  dealt.picks.push(+bt.dataset.i);
+  const done=dealt.picks.length>=dealt.b.pick;drawDeal(done);
+  if(done)deal.t=setTimeout(deal,1500);
+});
 
 const mdOf=pool=>{
   const by=(t,p)=>pool.filter(c=>c.type===t&&(p==null||c.pick===p));
@@ -363,9 +379,8 @@ $('#add').onclick=addFromInput;
 $('#cancel').onclick=()=>{endEdit();$('#txt').value='';preview()};
 $$('.tabs button').forEach(b=>b.onclick=()=>{fType=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderDeck()});
 $('#fStatus').onchange=renderDeck;$('#fSearch').addEventListener('input',renderDeck);
-const spin=b=>{b.classList.remove('roll');void b.offsetWidth;b.classList.add('roll')};
-$('#dealBtn').onclick=e=>{spin(e.currentTarget);deal()};
-$('#diceTop').onclick=e=>{spin(e.currentTarget);deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};$('#reWhite').onclick=()=>deal(true);$('#incD').onchange=()=>deal();
+$('#dealBtn').onclick=deal;
+$('#diceTop').onclick=()=>{deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};$('#incD').onchange=()=>deal();
 $('#deck').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b||!store)return;
   const c=cards.find(x=>x.id===b.dataset.id);if(!c||pending.has(c.id))return;const a=b.dataset.act;
