@@ -55,7 +55,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hand{display:flex;flex-wrap:wrap;gap:18px 14px;padding:8px 0 14px}
 .hand .card{width:clamp(128px,14vw,160px);aspect-ratio:5/7;padding:14px 14px 34px;font-size:clamp(15px,1.4vw,18px);text-align:left;border:0;cursor:pointer;transform:rotate(var(--r));transition:transform .15s}
 .hand .card:nth-child(4n+1){--r:-2.5deg}.hand .card:nth-child(4n+2){--r:1.5deg}.hand .card:nth-child(4n+3){--r:-1deg}.hand .card:nth-child(4n){--r:2.5deg}
-.hand .card:hover:not(:disabled),.hand .card:focus-visible{transform:translateY(-12px) rotate(0) scale(1.05)}
+.hand .card{position:relative;transition:transform .2s cubic-bezier(.2,.9,.3,1.2),box-shadow .2s}
+.hand .card:hover:not(:disabled),.hand .card:focus-visible{z-index:2;transform:translateY(-28px) rotate(0) scale(1.08);box-shadow:0 14px 0 rgba(0,0,0,.18),0 30px 40px rgba(0,0,0,.35)}
 .hand .card:disabled{opacity:.35;cursor:default;transform:scale(.94)}
 .hand .card .foot{left:14px;right:14px}
 #dealInfo{opacity:.85;font-size:14px}
