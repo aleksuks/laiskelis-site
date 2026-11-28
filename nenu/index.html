@@ -50,11 +50,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .m em{font-style:normal;font-size:13px;display:block;margin-top:4px;opacity:.95}
 .note{background:var(--yel);color:var(--blk);border-radius:12px;padding:10px 14px;margin:0 0 18px;font-size:14px}
 .test{background:var(--table2);color:#fff}
-#dealCard{min-height:150px;font-size:clamp(20px,2.3vw,28px);margin-bottom:22px}
-.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-bottom:6px}
-.hand button.card{min-height:110px;padding:14px 14px 14px;font-size:17px;text-align:left;border:0;cursor:pointer;transition:transform .12s}
-.hand button.card:hover:not(:disabled){transform:translateY(-4px)}
-.hand button.card:disabled{opacity:.5;cursor:default}
+.table{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-bottom:18px}
+#dealCard{aspect-ratio:5/7;font-size:clamp(20px,2vw,26px);padding:22px 22px 44px;transform:rotate(-2deg)}
+.hand{display:flex;flex-wrap:wrap;gap:18px 14px;padding:8px 0 14px}
+.hand .card{width:clamp(128px,14vw,160px);aspect-ratio:5/7;padding:14px 14px 34px;font-size:clamp(15px,1.4vw,18px);text-align:left;border:0;cursor:pointer;transform:rotate(var(--r));transition:transform .15s}
+.hand .card:nth-child(4n+1){--r:-2.5deg}.hand .card:nth-child(4n+2){--r:1.5deg}.hand .card:nth-child(4n+3){--r:-1deg}.hand .card:nth-child(4n){--r:2.5deg}
+.hand .card:hover:not(:disabled),.hand .card:focus-visible{transform:translateY(-12px) rotate(0) scale(1.05)}
+.hand .card:disabled{opacity:.35;cursor:default;transform:scale(.94)}
+.hand .card .foot{left:14px;right:14px}
 #dealInfo{opacity:.85;font-size:14px}
 .deal mark{background:var(--wht);color:var(--bin);border-radius:8px;padding:0 .25em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0 14px}
@@ -77,8 +80,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 #out{min-height:220px;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--chip);color:var(--ink);border:1px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blk);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}.big{transform:none}.hand button.card{transition:none}}
-@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(0,1fr)}.big{min-height:200px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}.big{transform:none}.hand .card{transition:none}#dealCard,.hand .card{transform:none}}
+@media(max-width:800px){.table{grid-template-columns:minmax(0,1fr)}#dealCard{max-width:260px;aspect-ratio:auto;min-height:220px}.grid{grid-template-columns:minmax(0,1fr)}.meters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:minmax(0,1fr)}.big{min-height:200px}}
 #gate{position:fixed;inset:0;z-index:5;background:var(--table);color:#fff;display:grid;place-items:center;padding:16px}
 #gate[hidden]{display:none}
 #gate form{width:min(360px,100%)}
@@ -128,8 +131,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 <section class="band test" id="dealSec"><div class="wrap">
   <h2>Test deal</h2>
   <p style="margin:0 0 14px">You get one prompt and ten answers. Pick the best fit (as many as the prompt asks), then the next round is dealt.</p>
-  <div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
-  <div class="hand" id="hand"></div>
+  <div class="table"><div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
+  <div class="hand" id="hand"></div></div>
   <div class="row"><button id="dealBtn">Skip this prompt</button><span id="dealInfo"></span>
   <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-left:auto"><input type="checkbox" id="incD" checked> Include drafts, not only kept cards</label></div>
 </div></section>
@@ -270,7 +273,7 @@ function deal(){
 function drawDeal(done){
   const {b,hand,picks}=dealt;
   $('#dealCard').innerHTML=fill(b,picks.map(i=>clean(hand[i].text)));
-  $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}</button>`).join('');
+  $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}<span class="foot"><span class="logo">NE NU</span><span></span></span></button>`).join('');
   $('#dealInfo').textContent=done?'Next round…':`Choose ${b.pick-picks.length} more`;
 }
 $('#hand').addEventListener('click',e=>{
