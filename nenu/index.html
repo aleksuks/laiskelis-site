@@ -340,9 +340,10 @@ async function importText(name,t){
   toast(`Imported ${add.length} cards${list.length>add.length?`, skipped ${list.length-add.length}`:''}`);
 }
 
-// The deck lives in the nenu_ tables (migration 209 in the app repo). The key
+// The deck lives in Ne nu's own Supabase project (ne-nu repo, 002), the same
+// nenu_cards table the game deals from. The key
 // is public by design: the tables are closed and every call wants a session.
-const API='https://fuskxhhwkanenwmmoytu.supabase.co/rest/v1/rpc/',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ1c2t4aGh3a2FuZW53bW1veXR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI4MDQyMTQsImV4cCI6MjA5ODM4MDIxNH0.zpfGW8G5kx5UVmVA-ypC_vZoFd5KnG1UTAyaDt9c6dw',TOKEN='nenu.token';
+const API='https://tcakvxhbqpujmyqjcrhl.supabase.co/rest/v1/rpc/',KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRjYWt2eGhicXB1am15cWpjcmhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzE5NTgsImV4cCI6MjExMTU0Nzk1OH0.fdx7KPEFdjcY1APEba9Sos5v7RWNzukeIXHNf4rv07k',TOKEN='nenu.token';
 let token=null,writes=0,busy=0,loadedAt=0;
 try{token=localStorage.getItem(TOKEN)}catch(e){}
 const keepToken=t=>{token=t;try{t?localStorage.setItem(TOKEN,t):localStorage.removeItem(TOKEN)}catch(e){}};
