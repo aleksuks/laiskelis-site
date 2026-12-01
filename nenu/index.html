@@ -395,7 +395,7 @@ let sugs=[];
 async function loadSug(){
   try{sugs=await rpc('nenu_suggestions_list',{p_token:token})}catch(e){return}
   $('#sugSec').hidden=!sugs.length;$('#sugTitle').textContent=`Suggestions (${sugs.length})`;
-  $('#sug').innerHTML=sugs.map(x=>`<div><div class="card white">${esc(x.text)}<div class="foot"><span>${x.prompt?body(x.prompt):''}</span></div></div><div class="row"><button data-sug="add" data-id="${x.id}">Add to deck</button><button data-sug="drop" data-id="${x.id}">Dismiss</button></div></div>`).join('');
+  $('#sug').innerHTML=sugs.map(x=>`<div><div class="card white">${esc(x.text)}<div class="foot"><span>${x.prompt?body(x.prompt):''}</span></div></div><div class="row"><span>Juokinga ${x.funny||0} · Nejuokinga ${x.not_funny||0}</span><button data-sug="add" data-id="${x.id}">Add to deck</button><button data-sug="drop" data-id="${x.id}">Dismiss</button></div></div>`).join('');
 }
 $('#sug').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-sug]');if(!b||!store)return;
