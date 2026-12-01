@@ -157,6 +157,11 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   <div class="deck" id="deck"></div>
 </div></section>
 
+<section class="band" id="sugSec" hidden><div class="wrap">
+  <h2 id="sugTitle">Suggestions</h2>
+  <div class="deck" id="sug"></div>
+</div></section>
+
 <section class="band exp"><div class="wrap">
   <h2>Export and backup</h2>
   <p style="margin:0 0 6px;color:var(--mute)">Cut cards are never exported. Markdown is sorted into Prompt Pick 1/2/3 and Answer; CSV has one row per card for a printer or a layout tool.</p>
@@ -378,12 +383,28 @@ async function load(){
     const list=await rpc('nenu_cards_list',{p_token:token});
     if(seen!==writes||!token)return;
     cards=list;loadedAt=Date.now();store=remote;$('#banner').innerHTML='';ready();render();
+    loadSug();
   }catch(e){
     if(e&&e.code==='nenu_denied')return showGate('Log in again.');
     $('#banner').innerHTML='<div class="note">Can’t reach the card storage.<button id="retry">Try again</button></div>';
     $('#retry').onclick=load;
   }
 }
+// Words people wrote into a prompt card in a Laiškelis letter (ne-nu 005).
+let sugs=[];
+async function loadSug(){
+  try{sugs=await rpc('nenu_suggestions_list',{p_token:token})}catch(e){return}
+  $('#sugSec').hidden=!sugs.length;$('#sugTitle').textContent=`Suggestions (${sugs.length})`;
+  $('#sug').innerHTML=sugs.map(x=>`<div><div class="card white">${esc(x.text)}<div class="foot"><span>${x.prompt?body(x.prompt):''}</span></div></div><div class="row"><button data-sug="add" data-id="${x.id}">Add to deck</button><button data-sug="drop" data-id="${x.id}">Dismiss</button></div></div>`).join('');
+}
+$('#sug').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-sug]');if(!b||!store)return;
+  const x=sugs.find(y=>String(y.id)===b.dataset.id);if(!x)return;b.disabled=true;
+  try{
+    if(b.dataset.sug==='add'){await store.put({id:uid(),text:x.text.slice(0,500),type:'white',pick:0,status:'draft',tags:[],created:Date.now()});toast('Card added')}
+    await rpc('nenu_suggestion_delete',{p_token:token,p_id:x.id});loadSug();
+  }catch(err){toast(saveError(err));b.disabled=false}
+});
 $('#gateForm').onsubmit=async e=>{
   e.preventDefault();const b=$('#enter');b.disabled=true;$('#gateErr').textContent='';
   try{
