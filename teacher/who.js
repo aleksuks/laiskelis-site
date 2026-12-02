@@ -136,9 +136,22 @@ var Who = (function () {
     return out;
   }
 
+  // A grade-9 afternoon (256, kind "hobby"), in the first person: the student's own.
+  function describeHobby(list, picks) {
+    var by = {}, g = {};
+    (list.words || []).forEach(function (w) { by[w.k] = w; });
+    (picks || []).forEach(function (k) { var w = by[k]; if (w) (g[w.g] = g[w.g] || []).push(w.m); });
+    var out = [];
+    if (g.zan) out.push("После уроков я занимаюсь " + joinRu(g.zan) + (g.raz ? " " + g.raz[0] : "") + ".");
+    if (g.uvl) out.push("Я увлекаюсь " + joinRu(g.uvl) + ".");
+    if (g.stat) out.push("Я хочу стать " + g.stat[0] + ".");
+    return out;
+  }
+
   // The description as sentences, in the order of the list's groups.
   function describe(list, gender, picks) {
     if (list && list.kind === "home") return describeHome(list, picks);
+    if (list && list.kind === "hobby") return describeHobby(list, picks);
     var by = {};
     (list.words || []).forEach(function (w) { by[w.k] = w; });
     var g = {};

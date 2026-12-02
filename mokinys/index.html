@@ -544,7 +544,7 @@
 <script src="../teacher/insights.js?v=202611111500"></script>
 <script src="../teacher/plants.js?v=202611111900"></script>
 <script src="../teacher/draw.js?v=202610291300"></script>
-<script src="../teacher/who.js?v=202611261500"></script>
+<script src="../teacher/who.js?v=202612021200"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -2026,7 +2026,7 @@
       hLocal.dirty = false;
       el("hMsg").hidden = true;
       var self = w.list && w.list.self;
-      el("hHead").textContent = self ? "Sukurk savo namus ir kambarį" : "Aprašyk";
+      el("hHead").textContent = self ? (w.list.head || "Sukurk savo namus ir kambarį") : "Aprašyk";
       el("hName").textContent = self ? "" : w.mine.name || "?";
       el("hName").hidden = !!self;
       renderWhoList();
