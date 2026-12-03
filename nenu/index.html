@@ -146,6 +146,9 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   <div class="meters" id="meters"></div>
   <h3 class="mixh">Write next</h3>
   <div class="next" id="next"></div>
+  <h3 class="mixh">Prompt mix</h3>
+  <p class="hint" style="margin:0">Prompts that expect each category, against the same shares as the answers (of 100 prompts). A prompt that expects two categories counts in both.</p>
+  <div class="mix" id="pmix"></div>
   <h3 class="mixh">Answer mix</h3>
   <p class="hint" style="margin:0">Targets follow the Cards Against Humanity main deck (a 300-card sample), scaled to 500 answers.</p>
   <div class="mix" id="mix"></div>
@@ -280,9 +283,11 @@ function renderMeters(){
   if(typeof renderCats==='function')renderCats();
   const cc=new Map(),pc=new Map();let pNone=0;
   cards.forEach(c=>{if(c.status==='cut')return;if(c.type==='white'){const k=catOf(c);cc.set(k,(cc.get(k)||0)+1)}else{const ks=catsOf(c);if(!ks.length)pNone++;ks.forEach(k=>pc.set(k,(pc.get(k)||0)+1))}});
-  $('#mix').innerHTML=CATS.map(([name,pct])=>{const t=Math.round(pct*TARGET.w/100),k=cc.get(name)||0,p=pc.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div><em class="hint" style="margin:2px 0 0;flex-basis:100%;font-style:normal">${p?`expected by ${p} prompt${p===1?'':'s'}`:'no prompt expects it'}</em></div>`}).join('')
-    +(cc.get('')?`<p class="hint" style="grid-column:1/-1;margin:0">${cc.get('')} answer cards have no category yet.</p>`:'')
-    +(pNone?`<p class="hint" style="grid-column:1/-1;margin:0">${pNone} prompt cards expect no category yet, so their hands are dealt at random.</p>`:'');
+  const bars=(m,total)=>CATS.map(([name,pct])=>{const t=Math.max(1,Math.round(pct*total/100)),k=m.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div></div>`}).join('');
+  $('#pmix').innerHTML=bars(pc,TARGET.p1+TARGET.p2+TARGET.p3)
+    +(pNone?`<p class="hint" style="grid-column:1/-1;margin:0">${pNone} prompt cards expect no category yet.</p>`:'');
+  $('#mix').innerHTML=bars(cc,TARGET.w)
+    +(cc.get('')?`<p class="hint" style="grid-column:1/-1;margin:0">${cc.get('')} answer cards have no category yet.</p>`:'');
 }
 function renderDeck(){
   const st=$('#fStatus').value,q=norm($('#fSearch').value);
