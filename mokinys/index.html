@@ -396,14 +396,18 @@
   .fopts button.sw { padding: 0; width: 44px; }
   .fopts button[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 3px var(--blue); }
   .fwarn { font-weight: 700; color: var(--red); }
-  .fcard { width: 100%; min-height: 240px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; font: inherit; color: var(--ink); cursor: pointer; }
-  .fcard.flipped { border-color: var(--blue); cursor: default; animation: fflip 0.25s ease-out; }
+  .fcard { width: 100%; min-height: 150px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 18px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; color: var(--ink); }
+  .fcard.ok { border-color: var(--green); }
+  .fcard.bad { border-color: var(--red); animation: fflip 0.25s ease-out; }
   .fcard .front { font-size: 34px; font-weight: 700; line-height: 1.15; color: var(--blue); }
   .fcard .back { font-size: 26px; font-weight: 700; line-height: 1.2; }
   .fcard .ex { font-size: 17px; color: var(--ink-dim); }
   .fcard .tap { font-size: 15px; color: var(--ink-dim); }
-  .fbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .fbtns .yes { background: var(--green); }
+  .fchoices { display: grid; gap: 8px; }
+  .fchoices button { min-height: 52px; border: 2px solid var(--frame); border-radius: 14px; background: #fff; font: inherit; font-size: 19px; font-weight: 700; color: var(--ink); padding: 8px 12px; }
+  .fchoices button.ok { border-color: var(--green); background: var(--green); color: #fff; }
+  .fchoices button.bad { border-color: var(--red); background: var(--red); color: #fff; }
+  .fchoices button:disabled:not(.ok):not(.bad) { opacity: 0.5; }
   @keyframes fflip { from { transform: rotateY(90deg); } to { transform: none; } }
 </style>
 </head>
@@ -555,11 +559,8 @@
     <div class="waiting" id="fWait"><p class="note" id="fWaitText"></p></div>
     <div class="fdesign" id="fDesign" hidden></div>
     <div class="screen" id="fPlay" hidden>
-      <button type="button" class="fcard" id="fCard"></button>
-      <div class="fbtns" id="fBtns">
-        <button class="btn quiet" type="button" id="fNo">Dar ne</button>
-        <button class="btn yes" type="button" id="fYes">Žinau</button>
-      </div>
+      <div class="fcard" id="fCard"></div>
+      <div class="fchoices" id="fChoices"></div>
     </div>
     <p id="fMsg" class="msg" hidden></p>
   </div>
@@ -2226,14 +2227,18 @@
   /* ---------- "Kortelės" (256) ---------- */
 
   // The cards of a word set: first Russian → Lithuanian ('r3'), then the
-  // other way ('l3'). Tap the card to turn it, then "Žinau" (it's done) or
-  // "Dar ne" (it comes back a few cards later). Every answer bails out the
-  // boat; with none for a while it fills, and down it goes, to Miega on the
-  // board. The deck is the phone's own; the poll brings the phase.
-  var FLASH_AGAIN = 3;   // tuning knob: "Dar ne" comes back after this many cards
+  // other way ('l3'). Each card: the word and four options (wrong ones from
+  // its mix-up group g first); the server decides whether the pick is right
+  // (262), so only a real answer counts. Wrong: the right one and the example
+  // stay up a moment, and the card comes back a few cards later. Every
+  // answer bails out the boat; with none for a while it fills, and down it
+  // goes, to Miega on the board. The deck is the phone's own; the poll
+  // brings the phase.
+  var FLASH_AGAIN = 3;                     // tuning knob: a missed card comes back after this many
+  var FLASH_RIGHT_MS = 800, FLASH_WRONG_MS = 2400;
   var flash = null;
-  var fLocal = { id: null, deck: [], known: {}, flipped: false, last: 0, tick: null, sea: null, warned: false,
-                 boat: null, saveTimer: null };
+  var fLocal = { id: null, deck: [], known: {}, opts: null, pick: null, next: null, last: 0, tick: null, sea: null,
+                 warned: false, boat: null, saveTimer: null };
 
   function shuffled(list) {
     var a = list.slice();
@@ -2251,7 +2256,8 @@
     if (fLocal.id !== f.id) {
       fLocal.id = f.id;
       fLocal.known = {};
-      fLocal.flipped = false;
+      fLocal.opts = fLocal.pick = null;
+      clearTimeout(fLocal.next);
       fLocal.last = 0;
       (f.known || []).forEach(function (k) { fLocal.known[k] = true; });
       var idx = f.words.map(function (w, i) { return i; });
@@ -2287,30 +2293,46 @@
     el("fDesign").hidden = !designing;
     if (!sailing || done) return;
     var key = fLocal.deck[0], i = +key.slice(1), w = f.words[i] || {}, ru = key.charAt(0) === "r";
+    var pick = fLocal.pick;
+    if (!fLocal.opts || fLocal.opts.key !== key) fLocal.opts = { key: key, list: flashOptions(i) };
     var card = el("fCard");
-    card.classList.toggle("flipped", fLocal.flipped);
+    card.className = "fcard" + (pick ? (pick.right ? " ok" : " bad") : "");
     var front = document.createElement("div");
     front.className = "front";
     front.textContent = ru ? w.w : w.lt;
-    card.replaceChildren(front);
-    if (fLocal.flipped) {
-      var back = document.createElement("div");
-      back.className = "back";
-      back.textContent = ru ? w.lt : w.w;
-      card.appendChild(back);
-      if (w.ex) {
-        var ex = document.createElement("div");
-        ex.className = "ex";
-        ex.textContent = w.ex;
-        card.appendChild(ex);
-      }
-    } else {
-      var tap = document.createElement("div");
-      tap.className = "tap";
-      tap.textContent = ru ? "Ką reiškia? Paspausk." : "Kaip rusiškai? Paspausk.";
-      card.appendChild(tap);
+    var hint = document.createElement("div");
+    hint.className = "tap";
+    hint.textContent = ru ? "Ką reiškia?" : "Kaip rusiškai?";
+    card.replaceChildren(front, hint);
+    if (pick && !pick.right && w.ex) {
+      var ex = document.createElement("div");
+      ex.className = "ex";
+      ex.textContent = w.ex;
+      card.appendChild(ex);
     }
-    el("fBtns").hidden = !fLocal.flipped;
+    var box = el("fChoices");
+    box.replaceChildren();
+    fLocal.opts.list.forEach(function (j) {
+      var o = f.words[j] || {}, b = document.createElement("button");
+      b.type = "button";
+      b.textContent = ru ? o.lt : o.w;
+      b.disabled = !!pick;
+      if (pick && j === i) b.className = "ok";
+      else if (pick && j === pick.choice) b.className = "bad";
+      b.addEventListener("click", function () { pickFlash(j); });
+      box.appendChild(b);
+    });
+  }
+
+  // The card's own word + three others: its mix-up group first, then any.
+  function flashOptions(i) {
+    var words = flash.words, g = words[i].g, same = [], rest = [];
+    words.forEach(function (w, j) {
+      if (j === i) return;
+      (g && w.g === g ? same : rest).push(j);
+    });
+    var others = shuffled(same).concat(shuffled(rest)).slice(0, 3);
+    return shuffled([i].concat(others));
   }
 
   function drawMyBoat() {
@@ -2364,33 +2386,33 @@
     });
   }
 
-  el("fCard").addEventListener("click", function () {
-    if (fLocal.flipped || !flash || flash.phase !== "sail") return;
-    fLocal.flipped = true;
-    renderFlash();
-  });
-
-  function answerFlash(knew) {
-    if (!flash || flash.phase !== "sail" || !fLocal.flipped || !fLocal.deck.length) return;
-    var key = fLocal.deck.shift(), game = flash.id;
-    if (knew) fLocal.known[key] = true;
-    else fLocal.deck.splice(Math.min(FLASH_AGAIN, fLocal.deck.length), 0, key);
-    fLocal.flipped = false;
+  function pickFlash(choice) {
+    if (!flash || flash.phase !== "sail" || fLocal.pick || !fLocal.deck.length) return;
+    var key = fLocal.deck[0], i = +key.slice(1), game = flash.id, right = choice === i;
+    fLocal.pick = { choice: choice, right: right };
     fLocal.last = Date.now();
     fLocal.warned = false;
-    if (knew) Sound.pop();
+    if (right) Sound.pop(); else Sound.wrong();
     renderFlash();
     tickFlash();
-    rpc("teacher_student_flash_answer", { p_token: token, p_game: game, p_card: key, p_knew: knew })
+    rpc("teacher_student_flash_pick", { p_token: token, p_game: game, p_card: key, p_choice: choice })
       .catch(function (err) {
         if (signedOut(err)) return;
         if (err.code === "teacher_quiz_closed") { refresh(); return; }
         el("fMsg").textContent = err.message;
         el("fMsg").hidden = false;
       });
+    clearTimeout(fLocal.next);
+    fLocal.next = setTimeout(function () {
+      if (fLocal.deck[0] !== key) return;
+      fLocal.deck.shift();
+      if (right) fLocal.known[key] = true;
+      else fLocal.deck.splice(Math.min(FLASH_AGAIN, fLocal.deck.length), 0, key);
+      fLocal.pick = null;
+      fLocal.opts = null;
+      if (flash && screen === "flash") renderFlash();
+    }, right ? FLASH_RIGHT_MS : FLASH_WRONG_MS);
   }
-  el("fYes").addEventListener("click", function () { answerFlash(true); });
-  el("fNo").addEventListener("click", function () { answerFlash(false); });
 
   function tickFlash() {
     clearTimeout(fLocal.tick);
