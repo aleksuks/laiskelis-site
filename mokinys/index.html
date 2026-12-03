@@ -2445,7 +2445,7 @@
     fLocal.busy++;
     fLocal.last = Date.now();
     fLocal.warned = false;
-    if (right) Sound.pop(); else Sound.wrong();
+    if (right) Sound.pop();   // a miss stays quiet: this is learning, not a test
     renderFlash();
     tickFlash();
     rpc("teacher_student_flash_pick", { p_token: token, p_game: game, p_card: key, p_choice: choice })
