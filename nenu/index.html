@@ -220,6 +220,7 @@ function lint(c,dupes,liveW=[]){
   const out=[],w=c.text.trim().split(/\s+/).length,b=blanks(c.text);
   if(c.type==='white'&&w>6)out.push('long');
   if(c.type==='white'&&b)out.push('has blank');
+  if(c.type==='white'&&isQ(c.text))out.push('looks like a prompt');
   if(c.type==='black'&&!b&&!isQ(c.text))out.push('no blank');
   if(c.type==='black'&&b&&b!==c.pick)out.push('pick ≠ blanks');
   if(dupes.get(norm(c.text))>1)out.push('duplicate');
@@ -297,7 +298,8 @@ async function addFromInput(){
       await store.putMany(lines.map(l=>{const k=classify(l,lines.length>1?'auto':mode,lines.length>1?0:undefined);return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCats(tags,cats,k.type),created:Date.now()}}));
       toast(lines.length>1?`${lines.length} cards added`:'Card added');
     }
-    $('#txt').value='';preview();renderCats();
+    // a forced Prompt/Answer is for one card; the next sorts itself again
+    $('#txt').value='';$('#pick').value='0';setMode('auto');
   }catch(e){toast(saveError(e))}
   btn.disabled=false;$('#txt').focus();
 }
