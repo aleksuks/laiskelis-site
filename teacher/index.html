@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="style.css?v=202612031200">
+<link rel="stylesheet" href="style.css?v=202612031600">
 <link rel="stylesheet" href="art.css?v=202610151450">
 </head>
 <body>
@@ -450,12 +450,13 @@
 <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo">Atšaukti</button></div>
 
 <script src="api.js?v=202611111500"></script>
-<script src="sound.js?v=202610151450"></script>
+<script src="sound.js?v=202612031600"></script>
 <script src="insights.js?v=202611111500"></script>
 <script src="plants.js?v=202611121200"></script>
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
-<script src="boat.js?v=202612031400"></script>
+<script src="boat.js?v=202612031600"></script>
+<script src="sea.js?v=202612031600"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -4630,7 +4631,7 @@
   /* ---------- "Kortelės" (256) ---------- */
 
   // Phones go through the flashcards of a word set; the board shows a boat
-  // per phone. With no answer for idle_s seconds a boat fills, sink_s later
+  // per phone on one sea (sea.js, 258). With no answer for idle_s seconds a boat fills, sink_s later
   // it is down and the magnet goes to Miega (teacher_flash_sink: a camp, no
   // note in the log). The phone's next answer refloats it and the server
   // puts the magnet back in the middle. Nothing sinks in lobby or pause.
@@ -4645,7 +4646,7 @@
   }
 
   function openFlash() {
-    fg = { cls: current, mode: "pick", tiles: {}, sinking: {}, shown: "" };
+    fg = { cls: current, mode: "pick", sinking: {}, shown: "", scene: null };
     el("flashError").hidden = true;
     openFull(el("flashGame"));
     rpc("teacher_flash_board", { p_token: token, p_class: fg.cls.id }).then(function (b) {
@@ -4655,8 +4656,13 @@
     }).catch(flashFail);
   }
 
+  function stopScene() {
+    if (fg && fg.scene) { fg.scene.stop(); fg.scene = null; fg.shown = ""; }
+  }
+
   function closeFlash() {
     fgStop();
+    stopScene();
     closeFull(el("flashGame"));
     fg = null;
   }
@@ -4665,6 +4671,7 @@
     fg.mode = "pick";
     fg.board = null;
     fgStop();
+    stopScene();
     renderFlash();
     el("flashPick").replaceChildren();
     rpc("teacher_word_sets_for", { p_token: token, p_grade: fg.cls.grade }).then(function (list) {
@@ -4696,8 +4703,6 @@
               fg.cls.live_run = fg.cls.live_game = null;
               renderLiveDot();
               fg.mode = "game";
-              fg.tiles = {};
-              fg.shown = "";
               return refreshFlash();
             })
             .then(fgStart)
@@ -4779,47 +4784,39 @@
     el("flashCount").textContent = m === "game" && b ? "Telefonų: " + flashPresent().length : "";
     if (m !== "game" || !b) return;
 
-    // the stage is built once per phase; the boats are kept, so they bob on
-    var key = (live ? phase : "end") + ":" + b.id;
-    if (fg.shown !== key) {
-      fg.shown = key;
+    // the stage is built once per game; the sea (teacher/sea.js) runs on its own
+    if (fg.shown !== b.id) {
+      fg.shown = b.id;
+      if (fg.scene) fg.scene.stop();
       var main = document.createElement("div");
-      main.className = "dmain";
+      main.className = "dmain flash-main";
       fg.head = document.createElement("h3");
       fg.head.className = "dhead";
-      fg.sea = document.createElement("div");
-      fg.sea.className = "flash-sea";
+      var wrap = document.createElement("div");
+      wrap.className = "flash-scene";
+      var canvas = document.createElement("canvas");
+      wrap.appendChild(canvas);
       fg.missing = document.createElement("p");
       fg.missing.className = "flash-missing";
-      main.append(fg.head, fg.sea, fg.missing);
+      main.append(fg.head, wrap, fg.missing);
       fg.aside = joinAside("");
       el("flashStage").replaceChildren(fg.aside, main);
+      fg.scene = Sea.create(canvas, { cheer: function () { Sound.bell(); } });
     }
 
-    var names = b.names || {}, order = (b.phones || []).slice().sort(function (x, y) {
-      return (names[x.id] || "").localeCompare(names[y.id] || "", "lt");
-    });
-    order.forEach(function (p) {
-      var t = fg.tiles[p.id];
-      if (!t) {
-        t = fg.tiles[p.id] = { node: document.createElement("figure") };
-        t.node.className = "flash-tile";
-        t.cap = document.createElement("figcaption");
-        t.node.appendChild(t.cap);
-      }
-      // the student's own design (257), redrawn as they change it; none yet: the magnet's colour
-      var look = JSON.stringify(p.boat || null);
-      if (t.look !== look) {
-        var fresh = Boat.sea(p.boat || colourOf(p.id));
-        if (t.sea) t.sea.replaceWith(fresh); else t.node.prepend(fresh);
-        t.sea = fresh;
-        t.look = look;
-      }
-      var done = flashDone(p);
-      t.cap.textContent = (done ? "⚓ " : p.sunk ? "💤 " : "") + (names[p.id] || "?");
-      t.node.classList.toggle("docked", done);
-      t.node.classList.toggle("gone", p.seen_s > b.present_s && !done);
-      fg.sea.appendChild(t.node);   // appending again keeps the order by name
+    var names = b.names || {}, order = b.phones || [];
+    var quietAt = fg.at;
+    fg.scene.update({
+      live: !!live, sailing: phase === "sail", idle: b.idle_s, sink: b.sink_s,
+      boats: order.map(function (p) {
+        return {
+          id: p.id, name: names[p.id] || "?",
+          design: p.boat || colourOf(p.id),   // their own design (257); none yet: the magnet's colour
+          known: p.known, total: b.cards, done: flashDone(p), sunk: p.sunk,
+          gone: p.seen_s > b.present_s && !flashDone(p),
+          quietAt: quietAt - p.quiet_s * 1000,
+        };
+      }),
     });
 
     var gone = away[fg.cls.id] || new Set(), joined = {};
@@ -4835,10 +4832,7 @@
     if (!fg || !fg.board || fg.mode !== "game" || !fg.head) return;
     var b = fg.board, n = { sail: 0, wet: 0, down: 0, port: 0 };
     (b.phones || []).forEach(function (p) {
-      var t = fg.tiles[p.id];
-      if (!t) return;
       var lvl = flashLevel(p);
-      Boat.set(t.sea, lvl);
       if (flashDone(p)) n.port++; else if (lvl >= 1) n.down++; else if (lvl > 0) n.wet++; else n.sail++;
       // down by the server's own clock too: then the magnet goes to Miega
       if (b.live && b.phase === "sail" && !p.sunk && !fg.sinking[p.id] && !flashDone(p)

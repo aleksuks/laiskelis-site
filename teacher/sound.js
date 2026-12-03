@@ -73,7 +73,7 @@ var Sound = (function () {
   function clip(name) {
     return function () {
       if (!on) return;
-      var a = clips[name];
+      var a = clips[name] = clips[name] || new Audio(BASE + "sounds/" + name + ".mp3");   // bell: only the board needs it
       a.currentTime = 0;
       a.play().catch(function () {});
     };
@@ -133,6 +133,7 @@ var Sound = (function () {
     }),
     right: clip("right"),   // a right answer (full-screen quiz, student quiz), a magnet into ЛУЧШИЕ
     wrong: clip("wrong"),   // a wrong answer, a magnet into Спят / Шумят
+    bell: clip("bell"),     // boats into the harbour ("Kortelės", 258)
     sparkle: play(function (c) {          // a milestone sticker
       [1047, 1319, 1568, 2093].forEach(function (f, i) { tone(c, f, i * 0.06, 0.3, "sine", 0.07); });
     }),

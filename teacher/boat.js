@@ -81,7 +81,7 @@ var Boat = (function () {
   }
 
   return {
-    sea: sea, set: set, level: level, norm: norm,
+    sea: sea, set: set, level: level, norm: norm, svg: boat,
     SAILS: SAILS, PATTERNS: PATTERNS, HULLS: HULLS, FLAGS: FLAGS
   };
 })();

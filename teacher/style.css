@@ -1019,10 +1019,7 @@ svg.drawing { display: block; background: #fff; border: 3px solid var(--frame); 
   .boat-ride .boat, .boat-sea .waves, .boat-sea.down::after { animation: none; }
 }
 
-.flash-sea { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 11vw, 200px), 1fr)); gap: 14px 18px; align-content: start; }
-.flash-tile { margin: 0; text-align: center; }
-.flash-tile .boat-sea { --bw: clamp(110px, 9vw, 170px); }
-.flash-tile figcaption { font-weight: 700; font-size: clamp(18px, 1.4vw, 28px); line-height: 1.2; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flash-tile.docked figcaption { color: var(--green); }
-.flash-tile.gone { opacity: 0.55; }
+.flash-main { overflow: hidden; gap: 10px; }
+.flash-scene { flex: 1; min-height: 0; border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 2px var(--frame); }
+.flash-scene canvas { display: block; width: 100%; height: 100%; }
 .flash-missing { margin: 0; color: var(--ink-dim); font-size: clamp(16px, 1.2vw, 24px); }
