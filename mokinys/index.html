@@ -388,6 +388,13 @@
 
   /* "Kortelės" (256): a flashcard, and your own boat on top */
   #fBoat .boat-sea { --bw: 96px; }
+  #fBoat.big .boat-sea { --bw: 150px; }
+  .fdesign { display: flex; flex-direction: column; gap: 12px; }
+  .fdesign h3 { margin: 0 0 6px; font-size: 18px; color: var(--ink-dim); }
+  .fopts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fopts button { min-width: 44px; min-height: 44px; border: 2px solid var(--frame); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; color: var(--ink); padding: 0 10px; }
+  .fopts button.sw { padding: 0; width: 44px; }
+  .fopts button[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 3px var(--blue); }
   .fwarn { font-weight: 700; color: var(--red); }
   .fcard { width: 100%; min-height: 240px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; font: inherit; color: var(--ink); cursor: pointer; }
   .fcard.flipped { border-color: var(--blue); cursor: default; animation: fflip 0.25s ease-out; }
@@ -546,6 +553,7 @@
     <div class="top"><span id="fProgress"></span><span class="top-right"><span class="fwarn" id="fWarn"></span></span></div>
     <div id="fBoat"></div>
     <div class="waiting" id="fWait"><p class="note" id="fWaitText"></p></div>
+    <div class="fdesign" id="fDesign" hidden></div>
     <div class="screen" id="fPlay" hidden>
       <button type="button" class="fcard" id="fCard"></button>
       <div class="fbtns" id="fBtns">
@@ -573,7 +581,7 @@
 <script src="../teacher/plants.js?v=202611111900"></script>
 <script src="../teacher/draw.js?v=202610291300"></script>
 <script src="../teacher/who.js?v=202612021200"></script>
-<script src="../teacher/boat.js?v=202612031200"></script>
+<script src="../teacher/boat.js?v=202612031400"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -2224,7 +2232,8 @@
   // board. The deck is the phone's own; the poll brings the phase.
   var FLASH_AGAIN = 3;   // tuning knob: "Dar ne" comes back after this many cards
   var flash = null;
-  var fLocal = { id: null, deck: [], known: {}, flipped: false, last: 0, tick: null, sea: null, warned: false };
+  var fLocal = { id: null, deck: [], known: {}, flipped: false, last: 0, tick: null, sea: null, warned: false,
+                 boat: null, saveTimer: null };
 
   function shuffled(list) {
     var a = list.slice();
@@ -2249,11 +2258,13 @@
       fLocal.deck = shuffled(idx).map(function (i) { return "r" + i; })
         .concat(shuffled(idx).map(function (i) { return "l" + i; }))
         .filter(function (k) { return !fLocal.known[k]; });
+      // their own boat (257); none yet: the colour of their magnet, as on the board
       var h = 0;
       for (var c = 0; c < f.me.length; c++) h = (h * 31 + f.me.charCodeAt(c)) >>> 0;
-      fLocal.sea = Boat.sea(h % 6);   // the colour of the magnet, and of the boat on the board
-      el("fBoat").replaceChildren(fLocal.sea);
+      fLocal.boat = Boat.norm(f.boat || h % 6);
+      drawMyBoat();
       el("fMsg").hidden = true;
+      el("fDesign").hidden = true;
     }
     // the server's clock counts too: a reload, or sailing (re)started
     fLocal.last = Math.max(fLocal.last, Date.now() - f.quiet_s * 1000);
@@ -2269,7 +2280,11 @@
     el("fPlay").hidden = !sailing || done;
     el("fWait").hidden = sailing && !done;
     el("fWaitText").textContent = done ? "⚓ Visas korteles žinai! Tavo laivelis uoste." :
-      f.phase === "pause" ? "⏸ Pauzė. Klausyk mokytojo." : "⛵ Tuoj plauksim. Žiūrėk į ekraną.";
+      f.phase === "pause" ? "⏸ Pauzė. Klausyk mokytojo." : "⛵ Pasidaryk savo laivelį. Tuoj plauksim!";
+    var designing = !sailing || done;
+    el("fBoat").classList.toggle("big", designing);
+    if (designing && el("fDesign").hidden) renderDesign();
+    el("fDesign").hidden = !designing;
     if (!sailing || done) return;
     var key = fLocal.deck[0], i = +key.slice(1), w = f.words[i] || {}, ru = key.charAt(0) === "r";
     var card = el("fCard");
@@ -2296,6 +2311,57 @@
       card.appendChild(tap);
     }
     el("fBtns").hidden = !fLocal.flipped;
+  }
+
+  function drawMyBoat() {
+    var lvl = fLocal.sea ? +fLocal.sea.style.getPropertyValue("--sink") || 0 : 0;
+    fLocal.sea = Boat.sea(fLocal.boat);
+    Boat.set(fLocal.sea, Math.sqrt(lvl));
+    el("fBoat").replaceChildren(fLocal.sea);
+  }
+
+  // Sail colour, pattern, hull, pennant: each tap redraws the boat here and is
+  // saved (the board shows it within a poll).
+  var DESIGN = [
+    ["s", "Burė", Boat.SAILS],
+    ["p", "Raštas", Boat.PATTERNS],
+    ["h", "Korpusas", Boat.HULLS.map(function (x) { return x[0]; })],
+    ["f", "Vėliavėlė", Boat.FLAGS],
+  ];
+  function renderDesign() {
+    var box = el("fDesign");
+    box.replaceChildren();
+    DESIGN.forEach(function (row) {
+      var key = row[0], wrap = document.createElement("div"), h = document.createElement("h3"), opts = document.createElement("div");
+      h.textContent = row[1];
+      opts.className = "fopts";
+      row[2].forEach(function (v, i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-pressed", fLocal.boat[key] === i ? "true" : "false");
+        if (key === "p") b.textContent = v;
+        else if (v === null) { b.className = "sw"; b.textContent = "—"; b.setAttribute("aria-label", "Be vėliavėlės"); }
+        else { b.className = "sw"; b.style.background = v; b.setAttribute("aria-label", row[1] + " " + (i + 1)); }
+        b.addEventListener("click", function () {
+          fLocal.boat[key] = i;
+          Sound.pop();
+          drawMyBoat();
+          renderDesign();
+          clearTimeout(fLocal.saveTimer);
+          fLocal.saveTimer = setTimeout(saveBoat, 400);
+        });
+        opts.appendChild(b);
+      });
+      wrap.append(h, opts);
+      box.appendChild(wrap);
+    });
+  }
+  function saveBoat() {
+    rpc("teacher_student_boat_save", { p_token: token, p_boat: fLocal.boat }).catch(function (err) {
+      if (signedOut(err)) return;
+      el("fMsg").textContent = err.message;
+      el("fMsg").hidden = false;
+    });
   }
 
   el("fCard").addEventListener("click", function () {

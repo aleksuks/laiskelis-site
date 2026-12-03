@@ -455,7 +455,7 @@
 <script src="plants.js?v=202611121200"></script>
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
-<script src="boat.js?v=202612031200"></script>
+<script src="boat.js?v=202612031400"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -4804,9 +4804,16 @@
       if (!t) {
         t = fg.tiles[p.id] = { node: document.createElement("figure") };
         t.node.className = "flash-tile";
-        t.sea = Boat.sea(colourOf(p.id));
         t.cap = document.createElement("figcaption");
-        t.node.append(t.sea, t.cap);
+        t.node.appendChild(t.cap);
+      }
+      // the student's own design (257), redrawn as they change it; none yet: the magnet's colour
+      var look = JSON.stringify(p.boat || null);
+      if (t.look !== look) {
+        var fresh = Boat.sea(p.boat || colourOf(p.id));
+        if (t.sea) t.sea.replaceWith(fresh); else t.node.prepend(fresh);
+        t.sea = fresh;
+        t.look = look;
       }
       var done = flashDone(p);
       t.cap.textContent = (done ? "⚓ " : p.sunk ? "💤 " : "") + (names[p.id] || "?");
