@@ -93,6 +93,12 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 .mixh{font:800 22px 'Barlow Condensed',sans-serif;margin:32px 0 2px}
 .mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px;margin-top:12px}
 .mix div{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px}.mix .bar{flex-basis:100%;height:6px}
+.next{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+.next div{background:rgba(0,0,0,.22);border-radius:12px;padding:12px 14px;font-size:14px}
+.next b{display:block;font:800 20px 'Barlow Condensed',sans-serif;margin-bottom:4px}
+.next ol{margin:0;padding-left:20px}.next li{margin:3px 0}
+.cats button.rec{border-color:var(--yel)}
+@media(max-width:800px){.next{grid-template-columns:minmax(0,1fr)}}
 .cats{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .cats button{min-height:34px;padding:0 11px;font-size:13px;border-color:rgba(255,255,255,.45)}
 .cats button[aria-pressed=true]{background:#fff;color:var(--table2);border-color:#fff}
@@ -138,6 +144,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   </div>
   <div class="left"><div id="left"></div><button class="solid" id="diceTop">Test the deck</button></div>
   <div class="meters" id="meters"></div>
+  <h3 class="mixh">Write next</h3>
+  <div class="next" id="next"></div>
   <h3 class="mixh">Answer mix</h3>
   <p class="hint" style="margin:0">Targets follow the Cards Against Humanity main deck (a 300-card sample), scaled to 500 answers.</p>
   <div class="mix" id="mix"></div>
@@ -206,7 +214,25 @@ function fitChance(n,k,need){
   let miss=0;for(let i=0;i<need;i++)miss+=C(k,i)*C(n-k,h-i);
   return 1-miss/C(n,h);
 }
-let selCats=[];
+let selCats=[],recs={ans:[],pr:[]};
+// What to write next. Answers: the categories where one more card lifts the
+// weak prompts' chances most. Prompts: categories with many answers and few
+// prompts using them, so those answers get to play.
+function computeRecs(){
+  const live=cards.filter(c=>c.status!=='cut'),W=live.filter(c=>c.type==='white'),B=live.filter(c=>c.type==='black'&&catsOf(c).length);
+  const n=W.length,ans=[],pr=[];
+  const per=new Map(CATS.map(([c])=>[c,W.filter(w=>catOf(w)===c).length]));
+  for(const [cat] of CATS){
+    let gain=0,weak=0;
+    for(const b of B){const k=W.filter(w=>fits(b,w)).length,p=fitChance(n,k,b.pick);
+      if(p<GOOD_CHANCE&&catsOf(b).includes(cat)){weak++;gain+=fitChance(n+1,k+1,b.pick)-p}}
+    if(weak)ans.push({cat,gain,why:`${weak} weak prompt${weak===1?'':'s'} expect${weak===1?'s':''} it · ${per.get(cat)} written`});
+    const want=B.filter(b=>catsOf(b).includes(cat)).length,have=per.get(cat);
+    if(have)pr.push({cat,score:have/(1+want),why:`${have} answer${have===1?'':'s'}, ${want?`${want<have?'only ':''}${want} prompt${want===1?'':'s'} use${want===1?'s':''} them`:'no prompt uses them'}`});
+  }
+  ans.sort((a,b)=>b.gain-a.gain);pr.sort((a,b)=>b.score-a.score);
+  recs={ans:ans.slice(0,3),pr:pr.slice(0,3)};
+}
 let cards=[],store=null,mode='auto',editing=null,fType='all',dealt=null;
 const pending=new Set();
 const blanks=t=>(t.match(/_{2,}/g)||[]).length;
@@ -247,6 +273,11 @@ function renderMeters(){
   const go=k=>Math.max(0,TARGET[k]-n[k]),tot=Object.keys(TARGET).reduce((s,k)=>s+go(k),0),bk=go('p1')+go('p2')+go('p3');
   $('#left').innerHTML=tot?`<b>${tot} cards left to write</b><span>${bk} prompt (${go('p1')} Pick 1 · ${go('p2')} Pick 2 · ${go('p3')} Pick 3) and ${go('w')} answer cards. Cut cards don’t count.</span>`:`<b>Target reached</b><span>Every slot is filled. Now cut the weak ones and write better ones.</span>`;
   $('#meters').innerHTML=Object.keys(L).map(k=>`<div class="m"><b>${n[k]} <small style="font-size:14px;opacity:.8">/ ${TARGET[k]}</small></b><span>${L[k]}</span><div class="bar"><i style="width:${Math.min(100,n[k]/TARGET[k]*100)}%"></i></div><em>${go(k)?go(k)+' to go':'Done'}</em></div>`).join('');
+  computeRecs();
+  const li=a=>a.map(r=>`<li><strong>${esc(r.cat)}</strong> – ${esc(r.why)}</li>`).join('');
+  $('#next').innerHTML=`<div><b>Answers</b>${recs.ans.length?`<ol>${li(recs.ans)}</ol>`:`Every prompt with categories already lands in ${Math.round(GOOD_CHANCE*100)}%+ of hands. Fill the answer mix below.`}</div>`
+    +`<div><b>Prompts</b>${recs.pr.length?`<ol>${li(recs.pr)}</ol>`:'Write a few categorized answers first.'}</div>`;
+  if(typeof renderCats==='function')renderCats();
   const cc=new Map(),pc=new Map();let pNone=0;
   cards.forEach(c=>{if(c.status==='cut')return;if(c.type==='white'){const k=catOf(c);cc.set(k,(cc.get(k)||0)+1)}else{const ks=catsOf(c);if(!ks.length)pNone++;ks.forEach(k=>pc.set(k,(pc.get(k)||0)+1))}});
   $('#mix').innerHTML=CATS.map(([name,pct])=>{const t=Math.round(pct*TARGET.w/100),k=cc.get(name)||0,p=pc.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div><em class="hint" style="margin:2px 0 0;flex-basis:100%;font-style:normal">${p?`expected by ${p} prompt${p===1?'':'s'}`:'no prompt expects it'}</em></div>`}).join('')
@@ -283,7 +314,9 @@ function renderCats(){
   const ty=curType();
   $('#catHint').innerHTML=ty==='black'?'<b>Expects</b> – which answer categories fit the blank? Pick all that work. Hands stay random; this shows which answers the deck needs more of.'
     :ty==='mixed'?'<b>Category</b> – prompts get all the chosen ones, answers the first.':'<b>Category</b> – one per answer card.';
-  $('#cats').innerHTML=CATS.map(([n])=>`<button type="button" data-c="${esc(n)}" aria-pressed="${selCats.includes(n)}">${esc(n)}</button>`).join('');
+  const rl=(ty==='black'?recs.pr:ty==='white'?recs.ans:[]).map(r=>r.cat);
+  if(rl.length)$('#catHint').innerHTML+=` <span style="color:var(--yel)">Suggested: ${rl.map(esc).join(', ')}.</span>`;
+  $('#cats').innerHTML=CATS.map(([n])=>`<button type="button" data-c="${esc(n)}" aria-pressed="${selCats.includes(n)}"${rl.includes(n)?' class="rec"':''}>${esc(n)}</button>`).join('');
 }
 $('#cats').addEventListener('click',e=>{
   const b=e.target.closest('button[data-c]');if(!b)return;const n=b.dataset.c;
