@@ -399,6 +399,15 @@
   .fcard { width: 100%; min-height: 150px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 18px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; color: var(--ink); }
   .fcard.ok { border-color: var(--green); }
   .fcard.bad { border-color: var(--red); animation: fflip 0.25s ease-out; }
+  .frescue { display: none; background: #e3f1fb; border: 3px solid #f07c1e; border-radius: 18px; padding: 10px 14px; text-align: center; }
+  #flash.rescuing .frescue { display: block; }
+  #flash.rescuing .fcard { border-color: #f07c1e; }
+  .frescue h2 { margin: 0 0 6px; font-size: 21px; color: #b4520c; }
+  .fpumps { display: flex; justify-content: center; gap: 8px; }
+  .fpumps span { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #f07c1e; background: #fff; }
+  .fpumps span.on { background: #f07c1e; animation: fpump 0.35s ease-out; }
+  @keyframes fpump { from { transform: scale(1.5); } to { transform: none; } }
+  .fsaved { font-size: 22px; font-weight: 700; color: var(--green); text-align: center; }
   .fcard .front { font-size: 34px; font-weight: 700; line-height: 1.15; color: var(--blue); }
   .fcard .back { font-size: 26px; font-weight: 700; line-height: 1.2; }
   .fcard .ex { font-size: 17px; color: var(--ink-dim); }
@@ -559,6 +568,8 @@
     <div class="waiting" id="fWait"><p class="note" id="fWaitText"></p></div>
     <div class="fdesign" id="fDesign" hidden></div>
     <div class="screen" id="fPlay" hidden>
+      <div class="frescue" id="fRescue"><h2>🛟 Gelbėk laivelį!</h2><div class="fpumps" id="fPumps"></div></div>
+      <p class="fsaved" id="fSaved" hidden>⛵ Išgelbėjai! Plauk toliau.</p>
       <div class="fcard" id="fCard"></div>
       <div class="fchoices" id="fChoices"></div>
     </div>
@@ -2238,7 +2249,11 @@
   var FLASH_RIGHT_MS = 800, FLASH_WRONG_MS = 2400;
   var flash = null;
   var fLocal = { id: null, deck: [], known: {}, opts: null, pick: null, next: null, last: 0, tick: null, sea: null,
-                 warned: false, boat: null, saveTimer: null };
+                 warned: false, boat: null, saveTimer: null, sunk: false, rescue: 0, rKey: null, busy: 0 };
+  // Down (263): "Gelbėk laivelį" until rescue_n right picks in all (a wrong one
+  // lets water back in). The questions repeat cards they already got right
+  // (any card while they have fewer than 3); each pick is one pump stroke and
+  // the boat rises with them.
 
   function shuffled(list) {
     var a = list.slice();
@@ -2256,7 +2271,10 @@
     if (fLocal.id !== f.id) {
       fLocal.id = f.id;
       fLocal.known = {};
-      fLocal.opts = fLocal.pick = null;
+      fLocal.opts = fLocal.pick = fLocal.rKey = null;
+      fLocal.sunk = false;
+      fLocal.rescue = 0;
+      fLocal.busy = 0;
       clearTimeout(fLocal.next);
       fLocal.last = 0;
       (f.known || []).forEach(function (k) { fLocal.known[k] = true; });
@@ -2274,6 +2292,8 @@
     }
     // the server's clock counts too: a reload, or sailing (re)started
     fLocal.last = Math.max(fLocal.last, Date.now() - f.quiet_s * 1000);
+    // down or not, as the server says (unless a pick is on its way: its answer says it)
+    if (!fLocal.busy && Date.now() - (fLocal.pickAt || 0) > 3000) setSunk(!!f.sunk, f.rescue || 0);
     if (screen !== "flash") show("flash");
     renderFlash();
     tickFlash();
@@ -2291,8 +2311,16 @@
     el("fBoat").classList.toggle("big", designing);
     if (designing && el("fDesign").hidden) renderDesign();
     el("fDesign").hidden = !designing;
+    el("flash").classList.toggle("rescuing", sailing && fLocal.sunk);
     if (!sailing || done) return;
-    var key = fLocal.deck[0], i = +key.slice(1), w = f.words[i] || {}, ru = key.charAt(0) === "r";
+    var n = f.rescue_n || 5, pumps = el("fPumps");
+    pumps.replaceChildren();
+    for (var r = 0; r < n; r++) {
+      var dot = document.createElement("span");
+      if (r < fLocal.rescue) dot.className = "on";
+      pumps.appendChild(dot);
+    }
+    var key = currentKey(), i = +key.slice(1), w = f.words[i] || {}, ru = key.charAt(0) === "r";
     var pick = fLocal.pick;
     if (!fLocal.opts || fLocal.opts.key !== key) fLocal.opts = { key: key, list: flashOptions(i) };
     var card = el("fCard");
@@ -2322,6 +2350,29 @@
       b.addEventListener("click", function () { pickFlash(j); });
       box.appendChild(b);
     });
+  }
+
+  function currentKey() {
+    if (!fLocal.sunk) return fLocal.deck[0];
+    if (!fLocal.rKey) {
+      // repetition: the cards they already got right; too few yet, any card
+      var pool = Object.keys(fLocal.known);
+      if (pool.length < 3) {
+        pool = [];
+        flash.words.forEach(function (w, i) { pool.push("r" + i, "l" + i); });
+      }
+      var k;
+      do { k = pool[Math.floor(Math.random() * pool.length)]; }
+      while (pool.length > 1 && k === fLocal.lastRescue);
+      fLocal.rKey = k;
+    }
+    return fLocal.rKey;
+  }
+
+  function setSunk(sunk, rescue) {
+    if (sunk && !fLocal.sunk) { fLocal.rKey = null; fLocal.opts = null; }
+    fLocal.sunk = sunk;
+    fLocal.rescue = sunk ? rescue : 0;
   }
 
   // The card's own word + three others: its mix-up group first, then any.
@@ -2388,14 +2439,33 @@
 
   function pickFlash(choice) {
     if (!flash || flash.phase !== "sail" || fLocal.pick || !fLocal.deck.length) return;
-    var key = fLocal.deck[0], i = +key.slice(1), game = flash.id, right = choice === i;
+    var key = currentKey(), i = +key.slice(1), game = flash.id, right = choice === i, rescuing = fLocal.sunk;
     fLocal.pick = { choice: choice, right: right };
+    if (rescuing) fLocal.rescue = Math.max(0, fLocal.rescue + (right ? 1 : -1));
+    fLocal.busy++;
     fLocal.last = Date.now();
     fLocal.warned = false;
     if (right) Sound.pop(); else Sound.wrong();
     renderFlash();
     tickFlash();
     rpc("teacher_student_flash_pick", { p_token: token, p_game: game, p_card: key, p_choice: choice })
+      .then(function (res) {
+        fLocal.busy--;
+        fLocal.pickAt = Date.now();
+        if (!res || !flash || flash.id !== game) return;
+        if (res.up) {
+          setSunk(false, 0);
+          Sound.right();
+          if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+          el("fSaved").hidden = false;
+          setTimeout(function () { el("fSaved").hidden = true; }, 2500);
+        } else if (res.sunk) setSunk(true, res.rescue);
+        if (screen === "flash" && !fLocal.pick) renderFlash();
+        tickFlash();
+      }, function (err) {
+        fLocal.busy--;
+        throw err;
+      })
       .catch(function (err) {
         if (signedOut(err)) return;
         if (err.code === "teacher_quiz_closed") { refresh(); return; }
@@ -2404,10 +2474,21 @@
       });
     clearTimeout(fLocal.next);
     fLocal.next = setTimeout(function () {
-      if (fLocal.deck[0] !== key) return;
-      fLocal.deck.shift();
-      if (right) fLocal.known[key] = true;
-      else fLocal.deck.splice(Math.min(FLASH_AGAIN, fLocal.deck.length), 0, key);
+      if (rescuing) {
+        // a right one is known now (the server counts it too); the next question
+        if (right && !fLocal.known[key]) {
+          fLocal.known[key] = true;
+          var at = fLocal.deck.indexOf(key);
+          if (at >= 0) fLocal.deck.splice(at, 1);
+        }
+        fLocal.lastRescue = key;
+        fLocal.rKey = null;
+      } else {
+        if (fLocal.deck[0] !== key) return;
+        fLocal.deck.shift();
+        if (right) fLocal.known[key] = true;
+        else fLocal.deck.splice(Math.min(FLASH_AGAIN, fLocal.deck.length), 0, key);
+      }
       fLocal.pick = null;
       fLocal.opts = null;
       if (flash && screen === "flash") renderFlash();
@@ -2418,9 +2499,11 @@
     clearTimeout(fLocal.tick);
     if (!flash || screen !== "flash" || !fLocal.sea) return;
     var sailing = flash.phase === "sail" && fLocal.deck.length;
-    var lvl = sailing ? Boat.level((Date.now() - fLocal.last) / 1000, flash.idle_s, flash.sink_s) : 0;
+    var lvl = !sailing ? 0 : fLocal.sunk ? 1 - 0.8 * fLocal.rescue / (flash.rescue_n || 5) :
+      Boat.level((Date.now() - fLocal.last) / 1000, flash.idle_s, flash.sink_s);
     Boat.set(fLocal.sea, lvl);
-    el("fWarn").textContent = lvl >= 1 ? "💤 Nuskendo! Atsakyk." : lvl > 0 ? "🌊 Skęsta!" : "";
+    el("fWarn").textContent = sailing && fLocal.sunk ? "🛟 " + fLocal.rescue + " / " + (flash.rescue_n || 5) :
+      lvl >= 1 ? "💤 Nuskendo! Atsakyk." : lvl > 0 ? "🌊 Skęsta!" : "";
     if (lvl > 0 && !fLocal.warned) {
       fLocal.warned = true;
       if (navigator.vibrate) navigator.vibrate(200);

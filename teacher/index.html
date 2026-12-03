@@ -456,7 +456,7 @@
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
 <script src="boat.js?v=202612031600"></script>
-<script src="sea.js?v=202612031600"></script>
+<script src="sea.js?v=202612031900"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -4812,7 +4812,7 @@
         return {
           id: p.id, name: names[p.id] || "?",
           design: p.boat || colourOf(p.id),   // their own design (257); none yet: the magnet's colour
-          known: p.known, total: b.cards, done: flashDone(p), sunk: p.sunk,
+          known: p.known, total: b.cards, done: flashDone(p), sunk: p.sunk, rescue: p.rescue || 0, rescueN: b.rescue_n || 5,
           gone: p.seen_s > b.present_s && !flashDone(p),
           quietAt: quietAt - p.quiet_s * 1000,
         };
@@ -4833,7 +4833,7 @@
     var b = fg.board, n = { sail: 0, wet: 0, down: 0, port: 0 };
     (b.phones || []).forEach(function (p) {
       var lvl = flashLevel(p);
-      if (flashDone(p)) n.port++; else if (lvl >= 1) n.down++; else if (lvl > 0) n.wet++; else n.sail++;
+      if (flashDone(p)) n.port++; else if (p.sunk || lvl >= 1) n.down++; else if (lvl > 0) n.wet++; else n.sail++;
       // down by the server's own clock too: then the magnet goes to Miega
       if (b.live && b.phase === "sail" && !p.sunk && !fg.sinking[p.id] && !flashDone(p)
           && p.quiet_s >= b.idle_s + b.sink_s) {

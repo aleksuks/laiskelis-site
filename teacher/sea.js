@@ -118,7 +118,7 @@ var Sea = (function () {
 
     function level(b) {
       if (!st.live || !st.sailing || b.done) return 0;
-      if (b.sunk) return 1;
+      if (b.sunk) return 1 - 0.8 * (b.rescue || 0) / (b.rescueN || 5);   // pumping it back up (263)
       return Boat.level((Date.now() - b.quietAt) / 1000, st.idle, st.sink);
     }
 
@@ -395,10 +395,11 @@ var Sea = (function () {
       var FONT = "'Atkinson Hyperlegible Next', system-ui, sans-serif";
       order.slice().sort(function (a, b) { return a.sy - b.sy; }).forEach(function (b) {
         var s = b.s, bh = b.bw * 100 / 120, y = boatY(b);
-        var down = b.lvl >= 1, inParty = party && party.ids.indexOf(b.id) >= 0;
+        var down = b.lvl >= 1 || b.sunk, inParty = party && party.ids.indexOf(b.id) >= 0;
         ctx.globalAlpha = b.gone ? 0.6 : 1;
         if (down) {
-          pill(b.sx, b.sy - 30 * s, "💤 " + b.name, Math.max(12, 17 * s), "#5f686d", "rgba(230, 234, 236, 0.92)");
+          if (b.sunk && b.rescue) pill(b.sx, b.sy - 30 * s, "🛟 " + b.name + " " + b.rescue + "/" + (b.rescueN || 5), Math.max(12, 17 * s), "#fff", "rgba(240, 124, 30, 0.95)");
+          else pill(b.sx, b.sy - 30 * s, "💤 " + b.name, Math.max(12, 17 * s), "#5f686d", "rgba(230, 234, 236, 0.92)");
           ctx.globalAlpha = 1;
           return;
         }
@@ -548,6 +549,8 @@ var Sea = (function () {
         b.total = x.total;
         b.done = x.done;
         b.sunk = x.sunk;
+        b.rescue = x.rescue || 0;
+        b.rescueN = x.rescueN || 5;
         b.gone = x.gone;
         b.quietAt = x.quietAt;
         seen[x.id] = true;
