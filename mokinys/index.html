@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="../teacher/style.css">
+<link rel="stylesheet" href="../teacher/style.css?v=202612031200">
 <link rel="stylesheet" href="../teacher/art.css">
 <style>
   /* The phone side of the whiteboard. Quiz tiles keep the four colours
@@ -385,6 +385,19 @@
   .hpreview { background: #fff; border: 2px dashed var(--frame); border-radius: 14px; padding: 12px 14px; font-size: 18px; color: var(--blue); font-weight: 700; min-height: 48px; }
   .hpreview p { margin: 0 0 4px; }
   .hpreview .empty { color: var(--ink-dim); font-weight: 400; }
+
+  /* "Kortelės" (256): a flashcard, and your own boat on top */
+  #fBoat .boat-sea { --bw: 96px; }
+  .fwarn { font-weight: 700; color: var(--red); }
+  .fcard { width: 100%; min-height: 240px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 20px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; font: inherit; color: var(--ink); cursor: pointer; }
+  .fcard.flipped { border-color: var(--blue); cursor: default; animation: fflip 0.25s ease-out; }
+  .fcard .front { font-size: 34px; font-weight: 700; line-height: 1.15; color: var(--blue); }
+  .fcard .back { font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .fcard .ex { font-size: 17px; color: var(--ink-dim); }
+  .fcard .tap { font-size: 15px; color: var(--ink-dim); }
+  .fbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fbtns .yes { background: var(--green); }
+  @keyframes fflip { from { transform: rotateY(90deg); } to { transform: none; } }
 </style>
 </head>
 <body>
@@ -528,6 +541,21 @@
     <p id="hMsg" class="msg" hidden></p>
   </div>
 
+  <!-- "Kortelės" (256) -->
+  <div id="flash" class="screen" hidden>
+    <div class="top"><span id="fProgress"></span><span class="top-right"><span class="fwarn" id="fWarn"></span></span></div>
+    <div id="fBoat"></div>
+    <div class="waiting" id="fWait"><p class="note" id="fWaitText"></p></div>
+    <div class="screen" id="fPlay" hidden>
+      <button type="button" class="fcard" id="fCard"></button>
+      <div class="fbtns" id="fBtns">
+        <button class="btn quiet" type="button" id="fNo">Dar ne</button>
+        <button class="btn yes" type="button" id="fYes">Žinau</button>
+      </div>
+    </div>
+    <p id="fMsg" class="msg" hidden></p>
+  </div>
+
   <div id="pinView" class="screen" hidden>
     <h1>Tavo naujas PIN</h1>
     <p class="newpin" id="newPin"></p>
@@ -545,10 +573,11 @@
 <script src="../teacher/plants.js?v=202611111900"></script>
 <script src="../teacher/draw.js?v=202610291300"></script>
 <script src="../teacher/who.js?v=202612021200"></script>
+<script src="../teacher/boat.js?v=202612031200"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
-  var SCREENS = ["login", "mood", "rule", "question", "result", "stats", "pinView", "game", "draw", "who"];
+  var SCREENS = ["login", "mood", "rule", "question", "result", "stats", "pinView", "game", "draw", "who", "flash"];
   var TOKEN_KEY = "mokinys.token";
 
   var QUESTION_SECONDS = 30;   // per question; a timeout counts as wrong
@@ -749,6 +778,8 @@
       run = res.run;
       if (run) run.order = scramble(run.content, run.id + "|" + res.name);
       sendAway();   // reopened after closing the browser: no longer away
+      if (res.flash) { game = null; draw = null; who = null; flash = res.flash; showFlash(); return; }
+      flash = null;
       if (res.who) { game = null; draw = null; who = res.who; showWho(); return; }
       who = null;
       if (res.draw) { game = null; draw = res.draw; showDraw(); return; }
@@ -759,7 +790,7 @@
       if (run) route(); else openStats();
     }).catch(function (err) {
       if (signedOut(err)) return;
-      if (screen === "game" || screen === "draw" || screen === "who") return;   // a missed poll: the next one tries again
+      if (screen === "game" || screen === "draw" || screen === "who" || screen === "flash") return;   // a missed poll: the next one tries again
       if (screen === "stats") statsError(err.message); else showLogin(err.message);
     });
   }
@@ -1595,7 +1626,7 @@
 
   // Coming back to the tab is the moment a quiz may have started.
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && token && (screen === "stats" || screen === "game" || screen === "draw" || screen === "who")) refresh();
+    if (!document.hidden && token && (screen === "stats" || screen === "game" || screen === "draw" || screen === "who" || screen === "flash")) refresh();
     if (!document.hidden && screen === "login") checkGuestOpen();
   });
 
@@ -2182,6 +2213,131 @@
   function whoMsg(text) {
     el("hMsg").textContent = text;
     el("hMsg").hidden = false;
+  }
+
+  /* ---------- "Kortelės" (256) ---------- */
+
+  // The cards of a word set: first Russian → Lithuanian ('r3'), then the
+  // other way ('l3'). Tap the card to turn it, then "Žinau" (it's done) or
+  // "Dar ne" (it comes back a few cards later). Every answer bails out the
+  // boat; with none for a while it fills, and down it goes, to Miega on the
+  // board. The deck is the phone's own; the poll brings the phase.
+  var FLASH_AGAIN = 3;   // tuning knob: "Dar ne" comes back after this many cards
+  var flash = null;
+  var fLocal = { id: null, deck: [], known: {}, flipped: false, last: 0, tick: null, sea: null, warned: false };
+
+  function shuffled(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function showFlash() {
+    clearTimers();
+    startGamePoll();
+    keepAwake();
+    var f = flash;
+    if (fLocal.id !== f.id) {
+      fLocal.id = f.id;
+      fLocal.known = {};
+      fLocal.flipped = false;
+      fLocal.last = 0;
+      (f.known || []).forEach(function (k) { fLocal.known[k] = true; });
+      var idx = f.words.map(function (w, i) { return i; });
+      fLocal.deck = shuffled(idx).map(function (i) { return "r" + i; })
+        .concat(shuffled(idx).map(function (i) { return "l" + i; }))
+        .filter(function (k) { return !fLocal.known[k]; });
+      var h = 0;
+      for (var c = 0; c < f.me.length; c++) h = (h * 31 + f.me.charCodeAt(c)) >>> 0;
+      fLocal.sea = Boat.sea(h % 6);   // the colour of the magnet, and of the boat on the board
+      el("fBoat").replaceChildren(fLocal.sea);
+      el("fMsg").hidden = true;
+    }
+    // the server's clock counts too: a reload, or sailing (re)started
+    fLocal.last = Math.max(fLocal.last, Date.now() - f.quiet_s * 1000);
+    if (screen !== "flash") show("flash");
+    renderFlash();
+    tickFlash();
+  }
+
+  function renderFlash() {
+    var f = flash, total = f.words.length * 2;
+    var sailing = f.phase === "sail", done = !fLocal.deck.length;
+    el("fProgress").textContent = Object.keys(fLocal.known).length + " / " + total;
+    el("fPlay").hidden = !sailing || done;
+    el("fWait").hidden = sailing && !done;
+    el("fWaitText").textContent = done ? "⚓ Visas korteles žinai! Tavo laivelis uoste." :
+      f.phase === "pause" ? "⏸ Pauzė. Klausyk mokytojo." : "⛵ Tuoj plauksim. Žiūrėk į ekraną.";
+    if (!sailing || done) return;
+    var key = fLocal.deck[0], i = +key.slice(1), w = f.words[i] || {}, ru = key.charAt(0) === "r";
+    var card = el("fCard");
+    card.classList.toggle("flipped", fLocal.flipped);
+    var front = document.createElement("div");
+    front.className = "front";
+    front.textContent = ru ? w.w : w.lt;
+    card.replaceChildren(front);
+    if (fLocal.flipped) {
+      var back = document.createElement("div");
+      back.className = "back";
+      back.textContent = ru ? w.lt : w.w;
+      card.appendChild(back);
+      if (w.ex) {
+        var ex = document.createElement("div");
+        ex.className = "ex";
+        ex.textContent = w.ex;
+        card.appendChild(ex);
+      }
+    } else {
+      var tap = document.createElement("div");
+      tap.className = "tap";
+      tap.textContent = ru ? "Ką reiškia? Paspausk." : "Kaip rusiškai? Paspausk.";
+      card.appendChild(tap);
+    }
+    el("fBtns").hidden = !fLocal.flipped;
+  }
+
+  el("fCard").addEventListener("click", function () {
+    if (fLocal.flipped || !flash || flash.phase !== "sail") return;
+    fLocal.flipped = true;
+    renderFlash();
+  });
+
+  function answerFlash(knew) {
+    if (!flash || flash.phase !== "sail" || !fLocal.flipped || !fLocal.deck.length) return;
+    var key = fLocal.deck.shift(), game = flash.id;
+    if (knew) fLocal.known[key] = true;
+    else fLocal.deck.splice(Math.min(FLASH_AGAIN, fLocal.deck.length), 0, key);
+    fLocal.flipped = false;
+    fLocal.last = Date.now();
+    fLocal.warned = false;
+    if (knew) Sound.pop();
+    renderFlash();
+    tickFlash();
+    rpc("teacher_student_flash_answer", { p_token: token, p_game: game, p_card: key, p_knew: knew })
+      .catch(function (err) {
+        if (signedOut(err)) return;
+        if (err.code === "teacher_quiz_closed") { refresh(); return; }
+        el("fMsg").textContent = err.message;
+        el("fMsg").hidden = false;
+      });
+  }
+  el("fYes").addEventListener("click", function () { answerFlash(true); });
+  el("fNo").addEventListener("click", function () { answerFlash(false); });
+
+  function tickFlash() {
+    clearTimeout(fLocal.tick);
+    if (!flash || screen !== "flash" || !fLocal.sea) return;
+    var sailing = flash.phase === "sail" && fLocal.deck.length;
+    var lvl = sailing ? Boat.level((Date.now() - fLocal.last) / 1000, flash.idle_s, flash.sink_s) : 0;
+    Boat.set(fLocal.sea, lvl);
+    el("fWarn").textContent = lvl >= 1 ? "💤 Nuskendo! Atsakyk." : lvl > 0 ? "🌊 Skęsta!" : "";
+    if (lvl > 0 && !fLocal.warned) {
+      fLocal.warned = true;
+      if (navigator.vibrate) navigator.vibrate(200);
+    }
+    fLocal.tick = setTimeout(tickFlash, 500);
   }
 
   /* ---------- new PIN ---------- */

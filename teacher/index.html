@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="style.css?v=202611261500">
+<link rel="stylesheet" href="style.css?v=202612031200">
 <link rel="stylesheet" href="art.css?v=202610151450">
 </head>
 <body>
@@ -289,6 +289,21 @@
   <div class="words-stage draw-stage" id="whoStage" hidden></div>
 </div>
 
+<!-- ---------- "Kortelės" (256): flashcards on the phones, a boat per student on the board ---------- -->
+<div class="full" id="flashGame" hidden>
+  <div class="bar">
+    <h2 class="full-title" id="flashTitle"></h2>
+    <span class="live-count" id="flashCount"></span>
+    <button class="btn" type="button" id="flashGo" hidden>Plaukiam!</button>
+    <button class="btn quiet" type="button" id="flashPause" hidden>Pauzė</button>
+    <button class="btn" type="button" id="flashStop" hidden>Baigti</button>
+    <button class="btn quiet" type="button" id="flashClose">Uždaryti</button>
+  </div>
+  <p id="flashError" class="msg" hidden style="margin: 0 20px"></p>
+  <div class="quiz-pick" id="flashPick"></div>
+  <div class="words-stage draw-stage" id="flashStage" hidden></div>
+</div>
+
 <!-- ---------- Lygiai: pick the rules, then every student's level in them as plants, for the whole class ---------- -->
 <div class="full" id="skills" hidden>
   <div class="bar">
@@ -440,6 +455,7 @@
 <script src="plants.js?v=202611121200"></script>
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
+<script src="boat.js?v=202612031200"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -4611,6 +4627,241 @@
     else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); whoBack(); }
   });
 
+  /* ---------- "Kortelės" (256) ---------- */
+
+  // Phones go through the flashcards of a word set; the board shows a boat
+  // per phone. With no answer for idle_s seconds a boat fills, sink_s later
+  // it is down and the magnet goes to Miega (teacher_flash_sink: a camp, no
+  // note in the log). The phone's next answer refloats it and the server
+  // puts the magnet back in the middle. Nothing sinks in lobby or pause.
+  var FLASH_POLL_MS = 2000, FLASH_TICK_MS = 500;   // tuning knobs
+  var fg = null;            // { cls, board, at, mode: pick|game, tiles, sinking, shown }
+  var fgPoll = null, fgTicker = null;
+
+  function flashFail(err) {
+    if (err && err.code === "teacher_denied") { closeFlash(); return signOut(); }
+    el("flashError").textContent = err.message;
+    el("flashError").hidden = false;
+  }
+
+  function openFlash() {
+    fg = { cls: current, mode: "pick", tiles: {}, sinking: {}, shown: "" };
+    el("flashError").hidden = true;
+    openFull(el("flashGame"));
+    rpc("teacher_flash_board", { p_token: token, p_class: fg.cls.id }).then(function (b) {
+      if (!fg) return;
+      if (b && b.live) { fg.mode = "game"; takeFlash(b); fgStart(); }
+      else showFlashPick();
+    }).catch(flashFail);
+  }
+
+  function closeFlash() {
+    fgStop();
+    closeFull(el("flashGame"));
+    fg = null;
+  }
+
+  function showFlashPick() {
+    fg.mode = "pick";
+    fg.board = null;
+    fgStop();
+    renderFlash();
+    el("flashPick").replaceChildren();
+    rpc("teacher_word_sets_for", { p_token: token, p_grade: fg.cls.grade }).then(function (list) {
+      if (!fg) return;
+      if (!list.length) {
+        var none = document.createElement("p");
+        none.className = "pick-head";
+        none.textContent = "Šiai klasei žodžių dar nėra";
+        el("flashPick").appendChild(none);
+      }
+      list.forEach(function (s) {
+        var card = document.createElement("div");
+        card.className = "quiz-card";
+        var h = document.createElement("h3");
+        h.textContent = s.title;
+        var meta = document.createElement("p");
+        meta.className = "skill";
+        meta.textContent = s.topic + " · " + s.n + " žodž.";
+        var row = document.createElement("div");
+        row.className = "quiz-go";
+        var b = document.createElement("button");
+        b.className = "btn";
+        b.type = "button";
+        b.textContent = "Pradėti";
+        b.addEventListener("click", function () {
+          b.disabled = true;
+          rpc("teacher_flash_start", { p_token: token, p_class: fg.cls.id, p_set: s.id })
+            .then(function () {
+              fg.cls.live_run = fg.cls.live_game = null;
+              renderLiveDot();
+              fg.mode = "game";
+              fg.tiles = {};
+              fg.shown = "";
+              return refreshFlash();
+            })
+            .then(fgStart)
+            .catch(flashFail)
+            .then(function () { b.disabled = false; });
+        });
+        row.appendChild(b);
+        card.append(h, meta, row);
+        el("flashPick").appendChild(card);
+      });
+    }).catch(flashFail);
+  }
+
+  function refreshFlash() {
+    if (!fg) return Promise.resolve();
+    return rpc("teacher_flash_board", { p_token: token, p_class: fg.cls.id }).then(function (b) {
+      if (fg) takeFlash(b);
+    }).catch(flashFail);
+  }
+
+  function takeFlash(b) {
+    fg.board = b;
+    fg.at = Date.now();
+    if (!b || !b.live) fgStop();
+    // the magnets follow what the game did (sunk: Miega, afloat again: the middle)
+    var moved = false;
+    (b && b.phones || []).forEach(function (p) {
+      var s = fg.cls.students.find(function (x) { return x.id === p.id; });
+      if (s && (s.camp || null) !== (p.camp || null)) { s.camp = p.camp || null; moved = true; }
+    });
+    if (moved && current === fg.cls) renderMagnets(false);
+    renderFlash();
+  }
+
+  function fgStart() {
+    if (!fgPoll && !document.hidden) fgPoll = setInterval(refreshFlash, FLASH_POLL_MS);
+    if (!fgTicker) fgTicker = setInterval(tickFlash, FLASH_TICK_MS);
+  }
+  function fgStop() {
+    if (fgPoll) { clearInterval(fgPoll); fgPoll = null; }
+    if (fgTicker) { clearInterval(fgTicker); fgTicker = null; }
+  }
+
+  function flashPresent() {
+    var b = fg.board;
+    return (b.phones || []).filter(function (p) { return p.seen_s <= b.present_s; });
+  }
+
+  function flashDone(p) { return fg.board.cards > 0 && p.known >= fg.board.cards; }
+
+  // The water in a boat now: the server's count + the time since it came.
+  function flashLevel(p) {
+    var b = fg.board;
+    if (!b.live || b.phase !== "sail" || flashDone(p)) return 0;
+    if (p.sunk) return 1;
+    return Boat.level(p.quiet_s + (Date.now() - fg.at) / 1000, b.idle_s, b.sink_s);
+  }
+
+  function setFlashPhase(phase) {
+    if (fg.moving) return;
+    fg.moving = true;
+    rpc("teacher_flash_phase", { p_token: token, p_game: fg.board.id, p_phase: phase })
+      .then(function () { if (phase === "sail") Sound.fanfare(); return refreshFlash(); })
+      .catch(flashFail)
+      .then(function () { if (fg) fg.moving = false; });
+  }
+
+  function renderFlash() {
+    if (!fg) return;
+    var b = fg.board, m = fg.mode, live = b && b.live, phase = b && b.phase;
+    el("flashTitle").textContent = m === "pick" ? "Kortelės · " + fg.cls.grade + " klasė" :
+      "Kortelės" + (b && b.set ? " · " + b.set.title : "");
+    el("flashPick").hidden = m !== "pick";
+    el("flashStage").hidden = m !== "game";
+    el("flashStop").hidden = !live;
+    el("flashGo").hidden = !(live && phase !== "sail");
+    el("flashGo").textContent = phase === "pause" ? "Tęsti" : "Plaukiam!";
+    el("flashPause").hidden = !(live && phase === "sail");
+    el("flashCount").textContent = m === "game" && b ? "Telefonų: " + flashPresent().length : "";
+    if (m !== "game" || !b) return;
+
+    // the stage is built once per phase; the boats are kept, so they bob on
+    var key = (live ? phase : "end") + ":" + b.id;
+    if (fg.shown !== key) {
+      fg.shown = key;
+      var main = document.createElement("div");
+      main.className = "dmain";
+      fg.head = document.createElement("h3");
+      fg.head.className = "dhead";
+      fg.sea = document.createElement("div");
+      fg.sea.className = "flash-sea";
+      fg.missing = document.createElement("p");
+      fg.missing.className = "flash-missing";
+      main.append(fg.head, fg.sea, fg.missing);
+      fg.aside = joinAside("");
+      el("flashStage").replaceChildren(fg.aside, main);
+    }
+
+    var names = b.names || {}, order = (b.phones || []).slice().sort(function (x, y) {
+      return (names[x.id] || "").localeCompare(names[y.id] || "", "lt");
+    });
+    order.forEach(function (p) {
+      var t = fg.tiles[p.id];
+      if (!t) {
+        t = fg.tiles[p.id] = { node: document.createElement("figure") };
+        t.node.className = "flash-tile";
+        t.sea = Boat.sea(colourOf(p.id));
+        t.cap = document.createElement("figcaption");
+        t.node.append(t.sea, t.cap);
+      }
+      var done = flashDone(p);
+      t.cap.textContent = (done ? "⚓ " : p.sunk ? "💤 " : "") + (names[p.id] || "?");
+      t.node.classList.toggle("docked", done);
+      t.node.classList.toggle("gone", p.seen_s > b.present_s && !done);
+      fg.sea.appendChild(t.node);   // appending again keeps the order by name
+    });
+
+    var gone = away[fg.cls.id] || new Set(), joined = {};
+    order.forEach(function (p) { joined[p.id] = true; });
+    var missing = fg.cls.students.filter(function (s) { return !joined[s.id] && !gone.has(s.id); })
+      .map(function (s) { return names[s.id] || s.full_name; });
+    fg.missing.textContent = live && missing.length ? "Dar neprisijungė: " + missing.join(", ") : "";
+    fg.aside.querySelector(".joined").textContent = "Telefonų: " + flashPresent().length;
+    tickFlash();
+  }
+
+  function tickFlash() {
+    if (!fg || !fg.board || fg.mode !== "game" || !fg.head) return;
+    var b = fg.board, n = { sail: 0, wet: 0, down: 0, port: 0 };
+    (b.phones || []).forEach(function (p) {
+      var t = fg.tiles[p.id];
+      if (!t) return;
+      var lvl = flashLevel(p);
+      Boat.set(t.sea, lvl);
+      if (flashDone(p)) n.port++; else if (lvl >= 1) n.down++; else if (lvl > 0) n.wet++; else n.sail++;
+      // down by the server's own clock too: then the magnet goes to Miega
+      if (b.live && b.phase === "sail" && !p.sunk && !fg.sinking[p.id] && !flashDone(p)
+          && p.quiet_s >= b.idle_s + b.sink_s) {
+        fg.sinking[p.id] = true;
+        Sound.wrong();
+        rpc("teacher_flash_sink", { p_token: token, p_game: b.id, p_student: p.id })
+          .then(refreshFlash)
+          .catch(flashFail)
+          .then(function () { if (fg) delete fg.sinking[p.id]; });
+      }
+    });
+    fg.head.textContent = !b.live ? "Baigta" :
+      b.phase === "lobby" ? "Jungiamės: laiveliai prie kranto" :
+      b.phase === "pause" ? "⏸ Pauzė: niekas neskęsta" :
+      "⛵ " + n.sail + (n.wet ? " · 🌊 " + n.wet : "") + (n.down ? " · 💤 " + n.down : "") + (n.port ? " · ⚓ " + n.port : "");
+  }
+
+  el("flashClose").addEventListener("click", closeFlash);
+  el("flashGo").addEventListener("click", function () { setFlashPhase("sail"); });
+  el("flashPause").addEventListener("click", function () { setFlashPhase("pause"); });
+  el("flashStop").addEventListener("click", function () {
+    if (!confirm("Baigti žaidimą?")) return;
+    rpc("teacher_flash_stop", { p_token: token, p_game: fg.board.id }).then(refreshFlash).catch(flashFail);
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { if (fgPoll) { clearInterval(fgPoll); fgPoll = null; } }
+    else if (fg && fg.board && fg.board.live && !el("flashGame").hidden) { refreshFlash(); fgStart(); }
+  });
+
   /* ---------- Žaidimai ---------- */
 
   // The class games behind one tray button: a card per game; a game the
@@ -4622,6 +4873,8 @@
       text: "Piešia rusiškai, spėja lietuviškai." },
     { title: "Kas tai?", open: openWho, board: "teacher_who_board",
       text: "Aprašo klasės draugą žodžiais, klasė spėja, kas tai." },
+    { title: "Kortelės", open: openFlash, board: "teacher_flash_board",
+      text: "Žodžių kortelės telefone. Kas neatsako, to laivelis skęsta ir keliauja į „Miega“." },
   ];
 
   function openGames() {

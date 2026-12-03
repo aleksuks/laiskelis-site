@@ -1001,3 +1001,28 @@ svg.drawing { display: block; background: #fff; border: 3px solid var(--frame); 
 .sk-key svg { height: 2.8em; width: auto; }
 .sk-key .badge svg { height: 1.5em; }
 .sk-key .sk-plant, .sk-key .sk-badge { animation: none; }
+
+/* ---------- "Kortelės" (256): a boat per student; --sink 0 → 1 takes it under ---------- */
+
+.boat-sea { --bw: 120px; --sink: 0; position: relative; height: calc(var(--bw) * 0.95); overflow: hidden; border-radius: 12px; background: linear-gradient(#eef6fb, #fdfefe 70%); }
+.boat-ride { position: absolute; left: 50%; bottom: calc(var(--bw) * 0.1); width: var(--bw); transform: translate(-50%, calc(var(--sink) * var(--bw) * 0.75)) rotate(calc(var(--sink) * 18deg)); transition: transform 0.6s linear; }
+.boat-ride .boat { display: block; width: 100%; height: auto; transform-origin: 50% 90%; animation: boat-bob 2.6s ease-in-out infinite; }
+.boat-sea.wet .boat-ride .boat { animation-duration: 0.9s; }
+.boat-sea.down .boat-ride .boat { animation: none; }
+.boat-sea .waves { position: absolute; left: -10%; bottom: 0; width: 120%; height: calc(var(--bw) * 0.3); animation: boat-wave 3.2s ease-in-out infinite alternate; }
+.boat-sea.down::after { content: "° ∘ °"; position: absolute; left: 50%; bottom: calc(var(--bw) * 0.3); translate: -50% 0; color: #2e80c4; font-weight: 700; font-size: calc(var(--bw) * 0.18); animation: boat-bubbles 1.8s ease-out infinite; }
+@keyframes boat-bob { 50% { transform: translateY(-3px) rotate(-2.5deg); } }
+@keyframes boat-wave { to { transform: translateX(-7%); } }
+@keyframes boat-bubbles { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-18px); } }
+@media (prefers-reduced-motion: reduce) {
+  .boat-ride { transition: none; }
+  .boat-ride .boat, .boat-sea .waves, .boat-sea.down::after { animation: none; }
+}
+
+.flash-sea { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(130px, 11vw, 200px), 1fr)); gap: 14px 18px; align-content: start; }
+.flash-tile { margin: 0; text-align: center; }
+.flash-tile .boat-sea { --bw: clamp(110px, 9vw, 170px); }
+.flash-tile figcaption { font-weight: 700; font-size: clamp(18px, 1.4vw, 28px); line-height: 1.2; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flash-tile.docked figcaption { color: var(--green); }
+.flash-tile.gone { opacity: 0.55; }
+.flash-missing { margin: 0; color: var(--ink-dim); font-size: clamp(16px, 1.2vw, 24px); }
