@@ -393,20 +393,23 @@ var Sea = (function () {
     // water, greyed. Drawn back to front, so the nearer ones stay readable.
     function drawLabels(now) {
       var FONT = "'Atkinson Hyperlegible Next', system-ui, sans-serif";
+      // Labels live in world space: undo the camera zoom so they keep their
+      // wide-view size on screen and don't hide the zoomed-in boats.
+      var k = cam && cam.z > 1 ? 1 / cam.z : 1;
       order.slice().sort(function (a, b) { return a.sy - b.sy; }).forEach(function (b) {
         var s = b.s, bh = b.bw * 100 / 120, y = boatY(b);
         var down = b.lvl >= 1 || b.sunk, inParty = party && party.ids.indexOf(b.id) >= 0;
         ctx.globalAlpha = b.gone ? 0.6 : 1;
         if (down) {
-          if (b.sunk && b.rescue) pill(b.sx, b.sy - 30 * s, "🛟 " + b.name + " " + b.rescue + "/" + (b.rescueN || 5), Math.max(12, 17 * s), "#fff", "rgba(240, 124, 30, 0.95)");
-          else pill(b.sx, b.sy - 30 * s, "💤 " + b.name, Math.max(12, 17 * s), "#5f686d", "rgba(230, 234, 236, 0.92)");
+          if (b.sunk && b.rescue) pill(b.sx, b.sy - 30 * s, "🛟 " + b.name + " " + b.rescue + "/" + (b.rescueN || 5), Math.max(12, 17 * s) * k, "#fff", "rgba(240, 124, 30, 0.95)");
+          else pill(b.sx, b.sy - 30 * s, "💤 " + b.name, Math.max(12, 17 * s) * k, "#5f686d", "rgba(230, 234, 236, 0.92)");
           ctx.globalAlpha = 1;
           return;
         }
-        var size = Math.max(13, 18 * s), r = size * 0.95, grow = 1 + 0.45 * b.pop;
+        var size = Math.max(13, 18 * s) * k, r = size * 0.95, grow = 1 + 0.45 * b.pop;
         ctx.font = "700 " + size + "px " + FONT;
         var nameW = ctx.measureText(b.name).width, hh = size * 1.5;
-        var w = r * 2 + nameW + size * 0.9, x0 = b.sx - w / 2, cy = y - bh * 0.86 - hh / 2 - 6 * s;
+        var w = r * 2 + nameW + size * 0.9, x0 = b.sx - w / 2, cy = y - bh * 0.86 - hh / 2 - 6 * s * k;
         ctx.fillStyle = "rgba(255, 255, 255, 0.93)";
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(x0 + r, cy - hh / 2, w - r, hh, hh / 2); else ctx.rect(x0 + r, cy - hh / 2, w - r, hh);
@@ -419,7 +422,7 @@ var Sea = (function () {
         if (inParty) {
           var ring = ((now - party.start) / 900) % 1;
           ctx.strokeStyle = "rgba(242, 192, 20, " + (1 - ring) + ")";
-          ctx.lineWidth = 4 * s;
+          ctx.lineWidth = 4 * s * k;
           ctx.beginPath(); ctx.arc(cx, cy, rr * (1 + ring * 1.6), 0, TAU); ctx.stroke();
         }
         ctx.fillStyle = b.done ? "#f2c014" : "#1c844b";
