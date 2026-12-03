@@ -145,7 +145,7 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 
 <section class="band test" id="dealSec"><div class="wrap">
   <h2>Test deal</h2>
-  <p style="margin:0 0 14px">You get one prompt and ten answers. Pick the best fit (as many as the prompt asks), then the next round is dealt.</p>
+  <p style="margin:0 0 14px">You get one prompt and seven random answers, as in the game. Pick the best fit (as many as the prompt asks), then the next round is dealt.</p>
   <div class="table"><div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
   <div class="hand" id="hand"></div></div>
   <div class="row"><button id="dealBtn">Skip this prompt</button><span id="dealInfo"></span>
@@ -194,9 +194,18 @@ const catsOf=c=>(c.tags||[]).filter(t=>CATSET.has(t));
 const catOf=c=>catsOf(c)[0]||'';
 const withCats=(tags,cats,type)=>{const t=tags.filter(x=>!CATSET.has(x));return[...(type==='white'?cats.slice(0,1):cats),...t].slice(0,10)};
 const catOpts=sel=>'<option value="">No category</option>'+CATS.map(([n])=>`<option${n===sel?' selected':''}>${esc(n)}</option>`).join('');
-// Every hand holds at least pick + FIT_EXTRA answers that fit the prompt (game: c_extra).
-const FIT_EXTRA=2,FEW_FITS=15;
+// Categories are a writing aid: the game deals at random (ne-nu 008). HAND
+// matches the game's c_hand; a prompt is flagged when a random hand holds
+// enough fitting answers less than GOOD_CHANCE of the time.
+const HAND=7,GOOD_CHANCE=.75;
 const fits=(b,w)=>{const want=catsOf(b);return want.includes(catOf(w))};
+// Chance a random hand of HAND from n answers, k of them fitting, holds at least `need` that fit.
+function fitChance(n,k,need){
+  const h=Math.min(HAND,n);if(k<need)return 0;
+  const C=(a,b)=>{if(b<0||b>a)return 0;let r=1;for(let i=1;i<=b;i++)r=r*(a-b+i)/i;return r};
+  let miss=0;for(let i=0;i<need;i++)miss+=C(k,i)*C(n-k,h-i);
+  return 1-miss/C(n,h);
+}
 let selCats=[];
 let cards=[],store=null,mode='auto',editing=null,fType='all',dealt=null;
 const pending=new Set();
@@ -226,7 +235,7 @@ function lint(c,dupes,liveW=[]){
   if(dupes.get(norm(c.text))>1)out.push('duplicate');
   if(c.type==='white'&&!catOf(c))out.push('no category');
   if(c.type==='black'&&!catsOf(c).length)out.push('expects nothing');
-  else if(c.type==='black'){const n=liveW.filter(w=>fits(c,w)).length;if(n<FEW_FITS)out.push(`only ${n} answers fit`)}
+  else if(c.type==='black'){const k=liveW.filter(w=>fits(c,w)).length,p=fitChance(liveW.length,k,c.pick);if(p<GOOD_CHANCE)out.push(`${k} fit · ${Math.round(p*100)}% of hands`)}
   return out;
 }
 function counts(){
@@ -272,7 +281,7 @@ function preview(){
 const curType=()=>{const l=$('#txt').value.split('\n').map(s=>s.trim()).filter(Boolean);return l.length===1?classify(l[0]).type:mode==='auto'?(l.length?'mixed':'white'):mode};
 function renderCats(){
   const ty=curType();
-  $('#catHint').innerHTML=ty==='black'?`<b>Expects</b> – which answer categories fit the blank? Pick all that work; every hand gets at least ${FIT_EXTRA} more fitting cards than the prompt asks for.`
+  $('#catHint').innerHTML=ty==='black'?'<b>Expects</b> – which answer categories fit the blank? Pick all that work. Hands stay random; this shows which answers the deck needs more of.'
     :ty==='mixed'?'<b>Category</b> – prompts get all the chosen ones, answers the first.':'<b>Category</b> – one per answer card.';
   $('#cats').innerHTML=CATS.map(([n])=>`<button type="button" data-c="${esc(n)}" aria-pressed="${selCats.includes(n)}">${esc(n)}</button>`).join('');
 }
@@ -325,11 +334,9 @@ function deal(){
   clearTimeout(deal.t);
   if(!bl.length||!wh.length){el.textContent='Add at least one prompt and one answer card, then deal.';$('#hand').innerHTML='';$('#dealInfo').textContent='';dealt=null;return}
   const b=bl[Math.floor(Math.random()*bl.length)];
-  // Same floor as the game (ne-nu 007): pick + FIT_EXTRA fitting cards, the rest at random.
-  const mix=a=>[...a].sort(()=>Math.random()-.5);
-  const want=catsOf(b).length?Math.min(10,b.pick+FIT_EXTRA):0,fit=mix(wh.filter(w=>fits(b,w))).slice(0,want);
-  const hand=mix([...fit,...mix(wh.filter(w=>!fit.includes(w))).slice(0,10-fit.length)]);
-  dealt={b,hand,picks:[],fit:wh.filter(w=>fits(b,w)).length,want};drawDeal();
+  // A random hand, as in the game.
+  const hand=[...wh].sort(()=>Math.random()-.5).slice(0,HAND),k=wh.filter(w=>fits(b,w)).length;
+  dealt={b,hand,picks:[],fit:k,inHand:hand.filter(w=>fits(b,w)).length,chance:fitChance(wh.length,k,b.pick)};drawDeal();
 }
 function drawDeal(done){
   const {b,hand,picks}=dealt;
@@ -337,8 +344,8 @@ function drawDeal(done){
   $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}<span class="foot"><span class="logo">NE NU</span><span></span></span></button>`).join('');
   const exp=catsOf(b);
   $('#dealInfo').textContent=(done?'Next round…':`Choose ${b.pick-picks.length} more`)+' · '+(exp.length
-    ?`expects ${exp.join(', ')}: ${dealt.fit} in the deck`+(dealt.fit<dealt.want?`, too few for a full floor of ${dealt.want}`:'')
-    :'this prompt expects no category, so the hand is random');
+    ?`expects ${exp.join(', ')}: ${dealt.inHand} in this hand, ${dealt.fit} in the deck, ${Math.round(dealt.chance*100)}% of hands have enough`
+    :'this prompt expects no category yet');
 }
 $('#hand').addEventListener('click',e=>{
   const bt=e.target.closest('button[data-i]');if(!bt||!dealt||dealt.picks.length>=dealt.b.pick)return;
