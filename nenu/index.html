@@ -113,15 +113,16 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
     <div>
       <label for="txt">New card</label>
       <textarea id="txt" placeholder="Ką močiutė rado po lova? ___" aria-describedby="hint"></textarea>
-      <p class="hint" id="hint">Enter adds the card. Write every blank where a <b>vardininkas</b> noun fits, and keep white cards in vardininkas too. Use <code>___</code> twice for Pick 2.</p>
+      <p class="hint" id="hint">Enter adds the card. Write every blank where a <b>vardininkas</b> noun fits, and keep white cards in vardininkas too. Pick counts itself: one <code>___</code> is Pick 1, two are Pick 2, three are Pick 3; a question is Pick 1.</p>
       <div class="row">
         <div class="seg" role="group" aria-label="Card type">
           <button data-mode="auto" aria-pressed="true">Auto</button><button data-mode="black" aria-pressed="false">Prompt</button><button data-mode="white" aria-pressed="false">Answer</button>
         </div>
-        <select id="pick" aria-label="Pick count" style="width:auto"><option value="0">Pick: auto</option><option value="1">Pick 1</option><option value="2">Pick 2</option><option value="3">Pick 3</option></select>
+        <select id="cat" aria-label="Kind" style="width:auto"></select>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0"><input type="checkbox" id="spicy"> Spicy</label>
       </div>
+      <p class="hint" id="kindHint"></p>
       <div class="row">
-        <select id="cat" aria-label="Answer category" style="width:auto"></select>
         <input type="text" id="tags" placeholder="Tags, comma separated (stay on for the next card)" aria-label="Tags" style="flex:1">
       </div>
       <div class="row">
@@ -133,8 +134,8 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   </div>
   <div class="left"><div id="left"></div><button class="solid" id="diceTop">Test the deck</button></div>
   <div class="meters" id="meters"></div>
-  <h3 class="mixh">Answer mix</h3>
-  <p class="hint" style="margin:0">Targets follow the Cards Against Humanity main deck (a 300-card sample), scaled to 500 answers.</p>
+  <h3 class="mixh">Kinds</h3>
+  <p class="hint" style="margin:0">An answer's kind is what it is; a prompt's kind is what its blank wants. Answer targets regroup the Cards Against Humanity main deck (a 300-card sample) into these kinds, scaled to 500. The line under each bar says how many prompts ask for that kind.</p>
   <div class="mix" id="mix"></div>
 </div></section>
 
@@ -175,12 +176,40 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TARGET={p1:85,p2:12,p3:3,w:500};
-// An answer's category is one of its tags. Shares (%) sum to 100.
-const CATS=[['Actions',18],['Sex & body',15],['People',14],['Ideas',13],['Things',10],['Famous people',7],['History & institutions',7],['Brands',6],['Pop culture',4],['Food & drink',3],['Animals',2],['Places',1]];
-const CATSET=new Set(CATS.map(c=>c[0]));
-const catOf=c=>(c.tags||[]).find(t=>CATSET.has(t))||'';
-const withCat=(tags,cat,type)=>{const t=tags.filter(x=>!CATSET.has(x));return(type==='white'&&cat?[cat,...t]:t).slice(0,10)};
-const catOpts=sel=>'<option value="">No category</option>'+CATS.map(([n])=>`<option${n===sel?' selected':''}>${esc(n)}</option>`).join('');
+// A card's kind is one of its tags: for an answer, what it is; for a prompt,
+// what its blank wants, so the two sides can be matched. The questions are
+// asked in this order and the first yes wins, so there is one right answer.
+// Answer shares (%) sum to 100: the old CAH-sample categories regrouped.
+const KINDS=[
+  ['Person',24,'Who?','A person, a type of person, a group or a famous name.'],
+  ['Doing',21,'Doing what?','Something someone does: usually a word in -imas / -ymas.'],
+  ['Place',2,'Where?','Somewhere you could go.'],
+  ['Thing',26,'Could you hold it?','Or point at it: objects, food, animals, products, body parts.'],
+  ['Situation',27,'None of those','Something that happens, a feeling, a state, an idea, an institution.'],
+];
+const ANY='Anything',SPICY='Spicy',SPICY_PCT=15;
+// Categories from before the kinds; read as their kind until the card is saved again.
+const OLD={Actions:'Doing',People:'Person','Famous people':'Person',Places:'Place',Things:'Thing',Brands:'Thing','Food & drink':'Thing',Animals:'Thing',Ideas:'Situation','History & institutions':'Situation','Pop culture':'Situation','Sex & body':''};
+const KINDSET=new Set([...KINDS.map(k=>k[0]),ANY]);
+const RESERVED=new Set([...KINDSET,SPICY,...Object.keys(OLD)]);
+const catOf=c=>{const t=c.tags||[],k=t.find(x=>KINDSET.has(x)&&(x!==ANY||c.type==='black'));if(k)return k;const o=t.find(x=>OLD[x]);return o?OLD[o]:''};
+const isSpicy=c=>(c.tags||[]).some(t=>t===SPICY||t==='Sex & body');
+const freeTags=c=>(c.tags||[]).filter(t=>!RESERVED.has(t));
+const withCat=(tags,cat,type,spicy)=>{const t=tags.filter(x=>!RESERVED.has(x)),k=cat===ANY&&type!=='black'?'':cat;return[...(k?[k]:[]),...(spicy?[SPICY]:[]),...t].slice(0,10)};
+const catOpts=sel=>'<option value="">Kind…</option>'+KINDS.map(([n,,q],i)=>`<option value="${n}"${n===sel?' selected':''}>${i+1}. ${n} – ${esc(q)}</option>`).join('')+`<option value="${ANY}"${sel===ANY?' selected':''}>${ANY} – prompts only</option>`;
+// A first guess while typing, only where the words give it away.
+function suggestKind(text,type){
+  const t=text.trim();
+  if(type==='white')return/^\S*(imas|ymas)\b/i.test(t)?'Doing':'';
+  return/^kur\b/i.test(t)?'Place':'';
+}
+let kindTouched=false;
+function kindHint(){
+  const k=KINDS.find(x=>x[0]===$('#cat').value),h=$('#kindHint');
+  if($('#cat').value===ANY)h.textContent='Anything: the blank takes every kind.';
+  else if(k)h.textContent=`${k[0]} – ${k[2]} ${k[3]}`;
+  else h.innerHTML='Ask in order, the first yes wins: '+KINDS.map(([n,,q])=>`<b>${esc(q)}</b> ${esc(n)}`).join(' → ')+'. A prompt asks it of its blank.';
+}
 let cards=[],store=null,mode='auto',editing=null,fType='all',dealt=null;
 const pending=new Set();
 const blanks=t=>(t.match(/_{2,}/g)||[]).length;
@@ -189,10 +218,11 @@ const norm=t=>t.toLowerCase().replace(/\s+/g,' ').trim();
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
-function classify(text,m=mode,ov=+$('#pick').value){
+// Pick is the number of blanks (a question is Pick 1); nothing to choose.
+function classify(text,m=mode){
   const b=blanks(text);
   if(m==='white'||(m==='auto'&&!b&&!isQ(text)))return{type:'white',pick:0};
-  return{type:'black',pick:ov||Math.min(3,Math.max(1,b))};
+  return{type:'black',pick:Math.min(3,Math.max(1,b))};
 }
 function body(t){return esc(t).replace(/_{2,}/g,'<span class="blank"></span>')}
 function cardHTML(c){
@@ -206,7 +236,7 @@ function lint(c,dupes){
   if(c.type==='black'&&!b&&!isQ(c.text))out.push('no blank');
   if(c.type==='black'&&b&&b!==c.pick)out.push('pick ≠ blanks');
   if(dupes.get(norm(c.text))>1)out.push('duplicate');
-  if(c.type==='white'&&!catOf(c))out.push('no category');
+  if(!catOf(c))out.push('no kind');
   return out;
 }
 function counts(){
@@ -218,9 +248,14 @@ function renderMeters(){
   const go=k=>Math.max(0,TARGET[k]-n[k]),tot=Object.keys(TARGET).reduce((s,k)=>s+go(k),0),bk=go('p1')+go('p2')+go('p3');
   $('#left').innerHTML=tot?`<b>${tot} cards left to write</b><span>${bk} prompt (${go('p1')} Pick 1 · ${go('p2')} Pick 2 · ${go('p3')} Pick 3) and ${go('w')} answer cards. Cut cards don’t count.</span>`:`<b>Target reached</b><span>Every slot is filled. Now cut the weak ones and write better ones.</span>`;
   $('#meters').innerHTML=Object.keys(L).map(k=>`<div class="m"><b>${n[k]} <small style="font-size:14px;opacity:.8">/ ${TARGET[k]}</small></b><span>${L[k]}</span><div class="bar"><i style="width:${Math.min(100,n[k]/TARGET[k]*100)}%"></i></div><em>${go(k)?go(k)+' to go':'Done'}</em></div>`).join('');
-  const cc=new Map();cards.forEach(c=>{if(c.status!=='cut'&&c.type==='white'){const k=catOf(c);cc.set(k,(cc.get(k)||0)+1)}});
-  $('#mix').innerHTML=CATS.map(([name,pct])=>{const t=Math.round(pct*TARGET.w/100),k=cc.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div></div>`}).join('')
-    +(cc.get('')?`<p class="hint" style="grid-column:1/-1;margin:0">${cc.get('')} answer cards have no category yet.</p>`:'');
+  const live=cards.filter(c=>c.status!=='cut'),tally=type=>{const m=new Map();live.forEach(c=>{if(c.type===type){const k=catOf(c);m.set(k,(m.get(k)||0)+1)}});return m};
+  const aw=tally('white'),pb=tally('black'),asks=n=>`<em>${n?`${n} prompt${n===1?' asks':'s ask'} for this`:'No prompt asks for this yet'}</em>`;
+  const bar=(name,k,t,extra)=>`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div>${extra}</div>`;
+  const sp=live.filter(c=>c.type==='white'&&isSpicy(c)).length,spP=live.filter(c=>c.type==='black'&&isSpicy(c)).length;
+  const none=(aw.get('')||0)+(pb.get('')||0);
+  $('#mix').innerHTML=KINDS.map(([name,pct])=>bar(name,aw.get(name)||0,Math.round(pct*TARGET.w/100),asks(pb.get(name)||0))).join('')
+    +bar('Spicy answers',sp,Math.round(SPICY_PCT*TARGET.w/100),`<em>${spP} spicy prompt${spP===1?'':'s'}</em>`)
+    +`<p class="hint" style="grid-column:1/-1;margin:0">${pb.get(ANY)||0} prompts take anything.${none?` ${none} cards have no kind yet.`:''}</p>`;
 }
 function renderDeck(){
   const st=$('#fStatus').value,q=norm($('#fSearch').value);
@@ -232,8 +267,8 @@ function renderDeck(){
   $('#deck').innerHTML=list.map(c=>{
     const ro=!store;
     const sb=['keep','draft','cut'].map(s=>`<button data-act="${s}" data-id="${esc(c.id)}" aria-pressed="${c.status===s}" ${ro?'disabled':''}>${s[0].toUpperCase()+s.slice(1)}</button>`).join('');
-    const tg=(c.tags||[]).filter(t=>!CATSET.has(t)).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
-    const cs=c.type==='white'?`<select data-cat="${esc(c.id)}" aria-label="Category" ${ro?'disabled':''}>${catOpts(catOf(c))}</select>`:'';
+    const tg=(isSpicy(c)?`<span class="tag">${SPICY}</span>`:'')+freeTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
+    const cs=`<select data-cat="${esc(c.id)}" aria-label="Kind" ${ro?'disabled':''}>${catOpts(catOf(c))}</select>`;
     return `<div class="item ${c.status==='cut'?'cut':''}">${cardHTML(c)}<div class="tags">${tg}</div><div class="acts">${cs}${sb}<button data-act="edit" data-id="${esc(c.id)}" ${ro?'disabled':''}>Edit</button><button class="del" data-act="del" data-id="${esc(c.id)}" ${ro?'disabled':''}>Delete</button></div></div>`;
   }).join('');
 }
@@ -249,31 +284,34 @@ function setMode(m){mode=m;$$('.seg button').forEach(b=>b.setAttribute('aria-pre
 
 async function addFromInput(){
   if(!store)return;
-  const raw=$('#txt').value,cat=$('#cat').value,tags=$('#tags').value.split(',').map(s=>s.trim().slice(0,40)).filter(Boolean);
+  const raw=$('#txt').value,cat=$('#cat').value,spicy=$('#spicy').checked,tags=$('#tags').value.split(',').map(s=>s.trim().slice(0,40)).filter(Boolean);
   const lines=raw.split('\n').map(s=>s.trim()).filter(Boolean);
   if(!lines.length)return;
   const btn=$('#add');btn.disabled=true;
   try{
     if(editing){
       const old=cards.find(c=>c.id===editing);
-      if(old){const k=classify(lines.join(' '));await store.put({...old,text:lines.join(' ').slice(0,500),...k,tags:withCat(tags,cat,k.type),updated:Date.now()})}
+      if(old){const k=classify(lines.join(' '));await store.put({...old,text:lines.join(' ').slice(0,500),...k,tags:withCat(tags,cat,k.type,spicy),updated:Date.now()})}
       endEdit();toast('Card saved');
     }else{
-      await store.putMany(lines.map(l=>{const k=classify(l,lines.length>1?'auto':mode,lines.length>1?0:undefined);return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCat(tags,cat,k.type),created:Date.now()}}));
+      // Many lines at once: each gets its own guess unless a kind was chosen.
+      const many=lines.length>1;
+      await store.putMany(lines.map(l=>{const k=classify(l,many?'auto':mode);return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCat(tags,many&&!kindTouched?suggestKind(l,k.type):cat,k.type,spicy),created:Date.now()}}));
       toast(lines.length>1?`${lines.length} cards added`:'Card added');
     }
-    $('#txt').value='';preview();
+    $('#txt').value='';resetKind();preview();
   }catch(e){toast(saveError(e))}
   btn.disabled=false;$('#txt').focus();
 }
 function startEdit(c){
-  editing=c.id;$('#txt').value=c.text;$('#tags').value=(c.tags||[]).filter(t=>!CATSET.has(t)).join(', ');$('#cat').value=catOf(c);
-  const own=c.type==='black'&&c.pick!==classify(c.text,c.type,0).pick;
-  $('#pick').value=own?String(c.pick):'0';setMode(c.type);
+  editing=c.id;$('#txt').value=c.text;$('#tags').value=freeTags(c).join(', ');
+  $('#cat').value=catOf(c);$('#spicy').checked=isSpicy(c);kindTouched=true;kindHint();setMode(c.type);
   $('#add').textContent='Save card';$('#cancel').hidden=false;preview();
   window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('#txt').focus();
 }
-function endEdit(){editing=null;$('#add').textContent='Add card';$('#cancel').hidden=true;$('#pick').value='0';setMode('auto')}
+function endEdit(){editing=null;$('#add').textContent='Add card';$('#cancel').hidden=true;resetKind();setMode('auto')}
+// Kind and spice belong to one card; tags stay on for the next.
+function resetKind(){kindTouched=false;$('#cat').value='';$('#spicy').checked=false;kindHint()}
 
 function fill(b,ws){
   let i=0;const m=t=>`<mark>${esc(t)}</mark>`;
@@ -282,13 +320,24 @@ function fill(b,ws){
   return h+`<div class="foot"><span class="logo">NE NU</span><span>Pick ${b.pick}</span></div>`;
 }
 const clean=t=>t.replace(/[.!]\s*$/,'');
+// Fisher–Yates: every order equally likely (sort() with a random comparator is not).
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// Prompts come from a shuffled bag, like a real deck: none repeats until every
+// one has been dealt, and a fresh bag never opens with the prompt just shown.
+let bag=[],lastB=null;
+function nextPrompt(bl){
+  const ids=new Set(bl.map(c=>c.id));
+  bag=bag.filter(id=>ids.has(id));
+  if(!bag.length){bag=shuffle([...ids]);if(bag.length>1&&bag[bag.length-1]===lastB)[bag[0],bag[bag.length-1]]=[bag[bag.length-1],bag[0]]}
+  lastB=bag.pop();return bl.find(c=>c.id===lastB);
+}
 function deal(){
   const inc=$('#incD').checked,pool=cards.filter(c=>c.status==='keep'||(inc&&c.status==='draft'));
   const bl=pool.filter(c=>c.type==='black'),wh=pool.filter(c=>c.type==='white'),el=$('#dealCard');
   clearTimeout(deal.t);
   if(!bl.length||!wh.length){el.textContent='Add at least one prompt and one answer card, then deal.';$('#hand').innerHTML='';$('#dealInfo').textContent='';dealt=null;return}
-  const b=bl[Math.floor(Math.random()*bl.length)];
-  const hand=[...wh].sort(()=>Math.random()-.5).slice(0,10);
+  const b=nextPrompt(bl);
+  const hand=shuffle(wh).slice(0,10);
   dealt={b,hand,picks:[]};drawDeal();
 }
 function drawDeal(done){
@@ -397,18 +446,21 @@ $('#logout').onclick=async()=>{const t=token;showGate();$('#out').value='';$('#o
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-loadedAt>15000)load()});
 
 $$('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-$('#pick').onchange=preview;
-$('#txt').addEventListener('input',preview);
+$('#txt').addEventListener('input',()=>{
+  if(!kindTouched){const t=$('#txt').value;$('#cat').value=t.includes('\n')?'':suggestKind(t,classify(t).type);kindHint()}
+  preview();
+});
+$('#cat').onchange=()=>{kindTouched=$('#cat').value!=='';kindHint()};
 $('#txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();addFromInput()}if(e.key==='Escape'&&editing){endEdit();$('#txt').value='';preview()}});
 $('#add').onclick=addFromInput;
 $('#cancel').onclick=()=>{endEdit();$('#txt').value='';preview()};
 $$('.tabs button').forEach(b=>b.onclick=()=>{fType=b.dataset.t;$$('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderDeck()});
-$('#cat').innerHTML=catOpts('');
+$('#cat').innerHTML=catOpts('');kindHint();
 $('#deck').addEventListener('change',async e=>{
   const s=e.target.closest('select[data-cat]');if(!s||!store)return;
   const c=cards.find(x=>x.id===s.dataset.cat);if(!c||pending.has(c.id))return;
   pending.add(c.id);
-  try{await store.put({...c,tags:withCat(c.tags||[],s.value,c.type),updated:Date.now()})}catch(err){toast(saveError(err));renderDeck()}
+  try{await store.put({...c,tags:withCat(c.tags||[],s.value,c.type,isSpicy(c)),updated:Date.now()})}catch(err){toast(saveError(err));renderDeck()}
   pending.delete(c.id);
 });
 $('#fStatus').onchange=renderDeck;$('#fSearch').addEventListener('input',renderDeck);
