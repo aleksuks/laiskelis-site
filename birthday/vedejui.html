@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#17151f">
+<meta name="theme-color" content="#e7dec8">
 <title>Gimtadienis — vedėjui</title>
 <link rel="icon" href="../favicon.png">
 <link rel="stylesheet" href="style.css">
@@ -15,7 +15,7 @@
      in localStorage, and is wiped from the address bar straight away so it
      is not up on the TV. -->
 
-<div id="unlock" class="wrap" hidden>
+<div id="unlock" class="wrap enter" hidden>
   <h1>Raktas</h1>
   <input type="text" id="keyInput" autocomplete="off" spellcheck="false">
   <div id="unlockError" class="error"></div>
@@ -230,8 +230,14 @@
     if (L.namesKey !== namesKey) {
       L.namesKey = namesKey;
       L.names.innerHTML = "";
+      const seen = L.seen || (L.seen = new Set());
+      let fresh = 0;
       for (const p of s.players) {
-        const chip = el("span", "name", p.name);
+        // Only someone who just joined slides in; the rest stay put.
+        const isNew = !seen.has(p.id);
+        seen.add(p.id);
+        const chip = el("span", "name" + (isNew ? " new" : ""), p.name);
+        if (isNew) chip.style.animationDelay = Math.min(fresh++, 8) * 45 + "ms";
         const x = el("button", "x", "×");
         x.title = "Pašalinti";
         x.addEventListener("click", async () => {
@@ -460,7 +466,7 @@
     row.appendChild(next);
     app.appendChild(row);
 
-    playEls = { clock, names, round: s.round };
+    playEls = { clock, names, round: s.round, chips: new Map() };
     clearTimeout(allInTimer);
     allInTimer = null;
   }
@@ -468,9 +474,21 @@
   function updatePlaying() {
     const s = state;
     const seated = s.players.filter((p) => p.seat != null);
-    playEls.names.innerHTML = "";
+    // Updated in place, not rebuilt each poll, so a tag only moves when that
+    // player actually finishes.
     for (const p of seated) {
-      playEls.names.appendChild(el("span", "name" + (p.submitted ? " done" : ""), (p.submitted ? "✓ " : "") + p.name));
+      let c = playEls.chips.get(p.id);
+      if (!c) {
+        c = { el: el("span", "name"), done: null };
+        playEls.chips.set(p.id, c);
+        playEls.names.appendChild(c.el);
+      }
+      const isDone = !!p.submitted;
+      if (c.done === isDone) continue;
+      c.el.textContent = (isDone ? "✓ " : "") + p.name;
+      c.el.classList.toggle("done", isDone);
+      c.el.classList.toggle("just-done", isDone && c.done === false);
+      c.done = isDone;
     }
     const allIn = seated.length > 0 && seated.every((p) => p.submitted);
     if (allIn && !allInTimer) {
@@ -530,7 +548,10 @@
   function renderReveal() {
     const box = el("div", "reveal");
     app.appendChild(box);
-    box.appendChild(el("div", "center", "…"));
+    const wait = el("div", "center");
+    wait.style.flex = "1";
+    wait.appendChild(el("div", "big dots", ""));
+    box.appendChild(wait);
 
     const attempt = async () => {
       try {
@@ -554,9 +575,16 @@
     });
   }
 
+  function reduceMotion() {
+    return window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
   function go(d) {
     if (!reveal) return;
-    reveal.index = Math.max(-1, Math.min(reveal.slides.length, reveal.index + d));
+    const next = Math.max(-1, Math.min(reveal.slides.length, reveal.index + d));
+    if (next === reveal.index) return;
+    reveal.index = next;
+    reveal.dir = d;
     sessionStorage.setItem("birthday:slide", String(reveal.index));
     drawSlide();
   }
@@ -594,12 +622,23 @@
     box.innerHTML = "";
     const { chains, slides, images, index } = reveal;
 
+    // The bar grows from where it was, on transform so it stays smooth.
     const progress = el("div", "progress");
-    progress.style.width = ((index + 1) / (slides.length + 1)) * 100 + "%";
+    const to = (index + 1) / (slides.length + 1);
+    const from = reveal.progress == null ? to : reveal.progress;
+    reveal.progress = to;
+    progress.style.transform = "scaleX(" + to + ")";
     box.appendChild(progress);
+    if (from !== to && progress.animate && !reduceMotion()) {
+      progress.animate(
+        [{ transform: "scaleX(" + from + ")" }, { transform: "scaleX(" + to + ")" }],
+        { duration: 400, easing: "cubic-bezier(0.77, 0, 0.175, 1)" }
+      );
+    }
+    box.style.setProperty("--dir", reveal.dir || 1);
 
     if (index < 0) {
-      const c = el("div", "center");
+      const c = el("div", "center enter");
       c.style.flex = "1";
       c.appendChild(el("h1", null, "Gimtadienis"));
       c.appendChild(el("div", "muted", "→"));
@@ -608,7 +647,7 @@
     }
 
     if (index >= slides.length) {
-      const c = el("div", "center reveal-end");
+      const c = el("div", "center reveal-end enter");
       c.style.flex = "1";
       c.appendChild(el("h1", null, "Viskas."));
       const pdf = el("button", null, "Išsaugoti PDF");
@@ -625,14 +664,14 @@
     head.appendChild(el("span", null, slide.ci + 1 + " / " + chains.length));
     box.appendChild(head);
 
-    const body = el("div", "reveal-body");
+    const body = el("div", "reveal-body go");
     const big = Math.min(window.innerHeight * 0.62, window.innerWidth * 0.46);
     const small = big * 0.7;
 
     if (slide.photo) {
       const last = chain.steps[chain.steps.length - 1];
       if (last) body.appendChild(stepCard(last, "prev", small));
-      const card = el("div", "card now");
+      const card = el("div", "card now photo-card");
       const img = images[chain.photo_id];
       if (img) {
         const real = el("img", "real");

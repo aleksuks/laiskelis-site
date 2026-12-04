@@ -1,20 +1,33 @@
-/* The birthday game. One dark theme for the phones and the TV alike —
-   it is played in the evening, and the drawings sit on white paper so
-   they read on it either way. */
+/* The birthday game, in Laiškelis' paper look: bone grain, a typewriter
+   face for labels and headings, brick for the one thing to press, and
+   everything the players make sitting on white sheets of paper. The phones
+   and the TV share this file. */
+
+@font-face {
+  font-family: "Special Elite";
+  src: url("../fonts/SpecialElite-Regular.ttf") format("truetype");
+  font-display: swap;
+}
 
 :root {
-  color-scheme: dark;
-  --bg: #17151f;
-  --surface: #221f2d;
-  --surface-2: #2c2839;
-  --text: #f3ede1;
-  --subtext: #a49db4;
-  --border: #3a3549;
-  --accent: #ff8a5c;
-  --accent-text: #1a1210;
-  --ok: #7fd4a0;
-  --danger: #ff7a7a;
-  --radius: 14px;
+  color-scheme: light;
+  --bone: #e7dec8;
+  --paper: #fbf7ef;
+  --sheet: #ffffff;
+  --ink: #2b2620;
+  --sub: #6a5f4f;
+  --line: #cfc4aa;
+  --brick: #96160f;
+  --brick-dark: #7d1009;
+  --on-brick: #f7f1e4;
+  --ok: #2f6b3f;
+  --danger: #96160f;
+  --radius: 12px;
+  --type: "Special Elite", "Courier New", monospace;
+  --text: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --lift: 0 1px 0 var(--line), 0 12px 22px -16px rgba(60, 40, 20, 0.45);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 * { box-sizing: border-box; }
@@ -22,36 +35,43 @@
 html, body { margin: 0; }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* The app's own background grain, seamless at 512px. */
+  background: var(--bone) url("../img/bone.jpg") repeat;
+  color: var(--ink);
+  font-family: var(--text);
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
 [hidden] { display: none !important; }
 
+:focus-visible { outline: 2px solid var(--brick); outline-offset: 3px; }
+
 .wrap {
   max-width: 520px;
   margin: 0 auto;
-  padding: 18px 16px 40px;
+  padding: max(18px, env(safe-area-inset-top)) 16px max(40px, env(safe-area-inset-bottom));
 }
 
 h1 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 700;
-  font-size: 34px;
+  font-family: var(--type);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1.05;
   margin: 12px 0 18px;
   letter-spacing: -0.01em;
 }
 
 .lead {
-  font-size: 20px;
-  margin: 0 0 12px;
+  font-family: var(--type);
+  font-size: 19px;
+  margin: 4px 0 12px;
 }
 
-.muted { color: var(--subtext); }
+.muted { color: var(--sub); }
 
 .center {
   min-height: 70vh;
@@ -60,55 +80,89 @@ h1 {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .center .big {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 28px;
+  font-family: var(--type);
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+/* "Palauk kitų" and friends: three dots typed out, a step at a time. */
+.dots::after {
+  content: "";
+  display: inline-block;
+  width: 1.5em;
+  text-align: left;
+  animation: dots 1.6s steps(1, end) infinite;
+}
+@keyframes dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
 }
 
 input[type="text"], input[type="number"], textarea, select {
   width: 100%;
   font: inherit;
-  font-size: 18px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  font-size: 18px;   /* 16px+ keeps iOS from zooming in */
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 14px;
+  box-shadow: inset 0 1px 2px rgba(60, 40, 20, 0.08);
+  transition: border-color 150ms ease;
 }
 
 textarea {
-  min-height: 120px;
+  min-height: 130px;
   resize: vertical;
 }
 
 input:focus, textarea:focus, select:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--brick);
+  box-shadow: 0 0 0 3px rgba(150, 22, 15, 0.14);
 }
+
+::placeholder { color: #9b8f7c; }
 
 button {
-  font: inherit;
+  font-family: var(--type);
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 400;
   border: none;
-  border-radius: 999px;
-  padding: 13px 26px;
-  background: var(--accent);
-  color: var(--accent-text);
+  border-radius: 10px;
+  min-height: 48px;
+  padding: 12px 24px;
+  background: var(--brick);
+  color: var(--on-brick);
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 140ms var(--ease-out), background-color 150ms ease, opacity 150ms ease;
 }
 
-button:disabled { opacity: 0.45; cursor: default; }
+button:active:not(:disabled) { transform: scale(0.97); }
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) { background: var(--brick-dark); }
+  button.secondary:hover:not(:disabled),
+  .tool:hover, .size:hover { background: #fff; }
+}
+
+button:disabled { opacity: 0.4; cursor: default; }
 
 button.secondary {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
-button.full { width: 100%; margin-top: 12px; }
+button.full { width: 100%; margin-top: 14px; }
 
 .error {
   color: var(--danger);
@@ -116,59 +170,85 @@ button.full { width: 100%; margin-top: 12px; }
   min-height: 1.4em;
 }
 
+/* ---------- screen changes ----------
+   A screen is swapped a handful of times a game; the new one rises in so
+   the change reads as "your turn moved on" rather than a flash. */
+
+.enter > * { animation: rise 320ms var(--ease-out) both; }
+.enter > :nth-child(2) { animation-delay: 40ms; }
+.enter > :nth-child(3) { animation-delay: 80ms; }
+.enter > :nth-child(n+4) { animation-delay: 110ms; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade { from { opacity: 0; } }
+
 /* ---------- phone ---------- */
 
 .topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: var(--subtext);
-  font-size: 15px;
-  margin-bottom: 10px;
-  min-height: 24px;
+  font-family: var(--type);
+  color: var(--sub);
+  font-size: 16px;
+  margin-bottom: 12px;
+  min-height: 28px;
 }
 
 .timer {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: 20px;
-  color: var(--text);
+  font-size: 22px;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 2px 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: color 200ms ease, box-shadow 200ms ease;
 }
 
-.timer.low { color: var(--danger); }
+.timer.low { color: var(--brick); box-shadow: inset 0 0 0 1.5px var(--brick); }
 
+/* Photos and drawings are handed over like prints: white border, a lift. */
 .photo {
   display: block;
   width: 100%;
   max-height: 52vh;
   object-fit: contain;
-  border-radius: 10px;
-  background: #000;
+  background: var(--sheet);
+  border: 8px solid var(--sheet);
+  border-radius: 6px;
+  box-shadow: var(--lift);
   margin-bottom: 14px;
 }
 
 .prompt-text {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 22px;
-  background: var(--surface);
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
+  font-size: 23px;
+  line-height: 1.3;
+  background: var(--sheet);
+  border-radius: 6px;
+  box-shadow: var(--lift);
+  padding: 16px 18px;
+  margin-bottom: 14px;
   overflow-wrap: anywhere;
 }
 
+.prompt-text::before { content: "„"; }
+.prompt-text::after { content: "“"; }
+
 canvas.drawing {
   display: block;
-  border-radius: 10px;
-  background: #fff;
+  border-radius: 6px;
+  background: var(--sheet);
+  box-shadow: var(--lift);
   margin: 0 auto 14px;
 }
 
 .pad-host {
   width: 100%;
-  border-radius: 10px;
+  border-radius: 6px;
   overflow: hidden;
-  background: #fff;
+  background: var(--sheet);
+  box-shadow: var(--lift);
 }
 
 canvas.pad {
@@ -183,33 +263,38 @@ canvas.pad {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .swatch {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
   padding: 0;
   border-radius: 50%;
-  border: 2px solid var(--border);
+  box-shadow: inset 0 0 0 2px rgba(43, 38, 32, 0.18);
+  transition: transform 140ms var(--ease-out);
 }
 
-.swatch.on { outline: 3px solid var(--text); outline-offset: 2px; }
+.swatch.on { outline: 2.5px solid var(--ink); outline-offset: 3px; transform: scale(1.06); }
+.swatch.on:active { transform: scale(1); }
 
 .swatch.eraser {
-  background: #fff;
-  color: #555;
+  background: var(--sheet);
+  color: var(--sub);
+  font-family: var(--text);
   font-size: 15px;
-  font-weight: 700;
-  line-height: 30px;
+  line-height: 32px;
 }
 
 .size {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
   padding: 0;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -217,32 +302,52 @@ canvas.pad {
 
 .size i {
   display: block;
-  background: var(--text);
+  background: var(--ink);
   border-radius: 50%;
 }
 
-.size.on { outline: 3px solid var(--text); outline-offset: 1px; }
+.size.on { outline: 2.5px solid var(--ink); outline-offset: 2px; }
 
 .tool {
+  min-height: 40px;
   padding: 8px 14px;
   font-size: 15px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .spacer { flex: 1; }
 
+/* The sent screen: a stamp on the envelope, once. */
+.sent {
+  font-family: var(--type);
+  color: var(--ok);
+  font-size: 20px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  padding: 4px 14px;
+  transform: rotate(-4deg);
+  animation: stamp 260ms var(--ease-out) both;
+}
+
+@keyframes stamp {
+  from { opacity: 0; transform: rotate(-4deg) scale(1.25); }
+}
+
 .offline {
   position: fixed;
   left: 50%;
-  bottom: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  background: var(--danger);
-  color: #1a0d0d;
-  font-weight: 600;
+  background: var(--ink);
+  color: var(--bone);
+  font-family: var(--type);
   border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 14px;
+  padding: 7px 16px;
+  font-size: 15px;
+  z-index: 10;
+  animation: fade 200ms ease both;
 }
 
 /* ---------- host / TV ---------- */
@@ -253,7 +358,7 @@ canvas.pad {
   min-height: 100vh;
 }
 
-.host h1 { font-size: clamp(32px, 4vw, 64px); margin: 0 0 2vh; }
+.host h1 { font-size: clamp(36px, 4.4vw, 72px); margin: 0 0 2vh; }
 
 .lobby {
   display: grid;
@@ -263,18 +368,20 @@ canvas.pad {
 }
 
 .qr {
-  background: #fff;
-  border-radius: 18px;
-  padding: 14px;
+  background: var(--sheet);
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: var(--lift);
+  transform: rotate(-1.5deg);
 }
 
 .qr img { display: block; width: 100%; }
 
 .qr-url {
+  font-family: var(--type);
   text-align: center;
   font-size: clamp(18px, 2vw, 30px);
-  margin-top: 10px;
-  font-weight: 600;
+  margin-top: 16px;
 }
 
 .names {
@@ -284,22 +391,40 @@ canvas.pad {
   margin: 2vh 0 4vh;
 }
 
+/* A player is a paper name tag. */
 .name {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  background: var(--paper);
+  border-radius: 8px;
+  box-shadow: var(--lift);
   padding: 10px 20px;
+  font-family: var(--type);
   font-size: clamp(18px, 2vw, 30px);
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  transition: color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
 }
 
-.name.done { border-color: var(--ok); color: var(--ok); }
+.name.new { animation: tag-in 360ms var(--ease-out) both; }
+
+@keyframes tag-in {
+  from { opacity: 0; transform: translateY(12px) rotate(-3deg) scale(0.96); }
+}
+
+.name.done {
+  color: var(--ok);
+  background: #f2f5ec;
+  box-shadow: inset 0 0 0 2px var(--ok), var(--lift);
+}
+
+.name.just-done { animation: stamp-tag 260ms var(--ease-out); }
+
+@keyframes stamp-tag { from { transform: scale(1.08); } }
 
 .name .x {
   background: none;
-  color: var(--subtext);
+  color: var(--sub);
+  min-height: 0;
   padding: 0 4px;
   font-size: 0.9em;
 }
@@ -307,19 +432,21 @@ canvas.pad {
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
 .stage {
+  font-family: var(--type);
   font-size: clamp(22px, 3vw, 44px);
-  color: var(--subtext);
+  color: var(--sub);
 }
 
 .clock {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--type);
   font-size: clamp(90px, 18vw, 260px);
   line-height: 1;
   font-variant-numeric: tabular-nums;
   margin: 2vh 0;
+  transition: color 300ms ease;
 }
 
-.clock.low { color: var(--danger); }
+.clock.low { color: var(--brick); }
 
 .footer {
   position: fixed;
@@ -328,19 +455,22 @@ canvas.pad {
   display: flex;
   gap: 10px;
   opacity: 0.55;
+  transition: opacity 200ms ease;
 }
 
-.footer:hover { opacity: 1; }
+.footer:hover, .footer:focus-within { opacity: 1; }
 
-.footer button { font-size: 14px; padding: 8px 14px; }
+.footer button { font-size: 14px; min-height: 36px; padding: 8px 14px; }
 
 /* photo setup */
 
 .photos-panel {
   margin-top: 3vh;
-  background: var(--surface);
+  background: var(--paper);
   border-radius: var(--radius);
+  box-shadow: var(--lift);
   padding: 18px;
+  animation: rise 280ms var(--ease-out) both;
 }
 
 .photo-rows {
@@ -351,8 +481,9 @@ canvas.pad {
 }
 
 .photo-row {
-  background: var(--surface-2);
-  border-radius: 12px;
+  background: var(--sheet);
+  border-radius: 8px;
+  box-shadow: var(--lift);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -363,15 +494,15 @@ canvas.pad {
   width: 100%;
   height: 160px;
   object-fit: cover;
-  border-radius: 8px;
-  background: #000;
+  border-radius: 4px;
+  background: var(--bone);
 }
 
 .photo-row .dates { display: flex; gap: 8px; }
 
 .photo-row input, .photo-row select { font-size: 15px; padding: 8px 10px; }
 
-.photo-row .missing { outline: 2px solid var(--danger); }
+.photo-row .missing { border-color: var(--brick); box-shadow: 0 0 0 2px rgba(150, 22, 15, 0.18); }
 
 /* reveal */
 
@@ -383,13 +514,15 @@ canvas.pad {
   padding: 3vh 4vw 4vh;
   cursor: pointer;
   user-select: none;
+  overflow: hidden;
 }
 
 .reveal-head {
   display: flex;
   justify-content: space-between;
+  font-family: var(--type);
   font-size: clamp(18px, 2.2vw, 34px);
-  color: var(--subtext);
+  color: var(--sub);
 }
 
 .reveal-body {
@@ -411,38 +544,73 @@ canvas.pad {
   max-height: 100%;
 }
 
-.card.prev { opacity: 0.45; transform: scale(0.8); flex: 0 1 34vw; }
+.card.prev { opacity: 0.5; transform: scale(0.8) rotate(-2deg); flex: 0 1 34vw; }
 .card.now { flex: 0 1 52vw; }
 
 .card .who {
+  font-family: var(--type);
   font-size: clamp(16px, 2vw, 30px);
-  color: var(--subtext);
+  color: var(--sub);
 }
 
+/* What someone wrote, on its own sheet. */
 .card .say {
-  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(28px, 4.2vw, 72px);
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
+  background: var(--sheet);
+  border-radius: 6px;
+  box-shadow: var(--lift);
+  padding: 0.6em 0.9em;
+  max-width: 100%;
 }
 
 .card.prev .say { font-size: clamp(20px, 2.6vw, 44px); }
 
-.card .blank { font-size: clamp(22px, 3vw, 48px); color: var(--subtext); }
+.card .blank { font-family: var(--type); font-size: clamp(22px, 3vw, 48px); color: var(--sub); }
 
-.card canvas.drawing { border-radius: 14px; margin: 0; }
+.card canvas.drawing { border-radius: 6px; margin: 0; }
 
 .card img.real {
   max-width: 100%;
-  max-height: 72vh;
-  border-radius: 14px;
+  max-height: 70vh;
   object-fit: contain;
+  background: var(--sheet);
+  border: clamp(8px, 1vw, 16px) solid var(--sheet);
+  border-radius: 6px;
+  box-shadow: var(--lift);
 }
 
 .card .when {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--type);
   font-size: clamp(26px, 3.5vw, 60px);
+  color: var(--brick);
+}
+
+/* Slide motion. --dir is 1 going forward, -1 going back: the new card
+   comes in from the side you are heading to, and the one before it slides
+   over into the "previous" spot. */
+.reveal-body.go .card.now { animation: card-in 420ms var(--ease-out) both; }
+.reveal-body.go .card.prev { animation: card-over 420ms var(--ease-out) both; }
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 8vw)) rotate(calc(var(--dir, 1) * 2deg)); }
+}
+@keyframes card-over {
+  from { opacity: 1; transform: translateX(calc(var(--dir, 1) * 30vw)) scale(1) rotate(0deg); }
+}
+
+/* The real photo is the payoff of each chain: it lands, then its date is
+   stamped under it. */
+.reveal-body.go .card.now.photo-card { animation: photo-in 560ms var(--ease-out) both; }
+.reveal-body.go .card.now.photo-card .when { animation: when-in 300ms var(--ease-out) 380ms both; }
+
+@keyframes photo-in {
+  from { opacity: 0; transform: scale(0.94) rotate(-2deg); }
+}
+@keyframes when-in {
+  from { opacity: 0; transform: scale(1.3) rotate(-3deg); }
 }
 
 .reveal-end {
@@ -452,15 +620,30 @@ canvas.pad {
   gap: 3vh;
 }
 
+.reveal .center.enter > * { animation-duration: 500ms; }
+
 .progress {
   position: absolute;
   left: 0;
+  right: 0;
   bottom: 0;
-  height: 4px;
-  background: var(--accent);
-  transition: width 0.3s;
+  height: 5px;
+  background: var(--brick);
+  transform-origin: left center;
 }
 
 @media (max-width: 700px) {
   .lobby { grid-template-columns: 1fr; }
+}
+
+/* Fewer, gentler: keep the fades that explain a change, drop the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .enter > *, .photos-panel, .name.new, .sent,
+  .reveal-body.go .card.now, .reveal-body.go .card.now.photo-card,
+  .reveal-body.go .card.now.photo-card .when {
+    animation: fade 200ms ease both;
+  }
+  .reveal-body.go .card.prev, .name.just-done { animation: none; }
+  .dots::after { animation: none; content: "..."; }
+  button:active:not(:disabled) { transform: none; }
 }
