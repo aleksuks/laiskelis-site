@@ -4876,6 +4876,8 @@
       text: "Aprašo klasės draugą žodžiais, klasė spėja, kas tai." },
     { title: "Kortelės", open: openFlash, board: "teacher_flash_board",
       text: "Žodžių kortelės telefone. Kas neatsako, to laivelis skęsta ir keliauja į „Miega“." },
+    { title: "Raidės (vienam)", open: function () { window.open("../mokinys/raides.html", "_blank"); },
+      text: "Rusų abėcėlė vienam mokiniui: spausdinta, ranka rašyta raidė ir garsas. Adresas: laiskelis.lt/mokinys/raides.html" },
   ];
 
   function openGames() {
@@ -4901,7 +4903,7 @@
       row.appendChild(go);
       card.append(h, p, row);
       el("gamesPick").appendChild(card);
-      rpc(g.board, Object.assign({ p_token: token, p_class: cls.id }, g.args)).then(function (b) {
+      if (g.board) rpc(g.board, Object.assign({ p_token: token, p_class: cls.id }, g.args)).then(function (b) {
         if (b && b.live) go.textContent = "Vyksta: tęsti";
       }).catch(function (err) {
         if (err && err.code === "teacher_denied") { closeFull(el("games")); signOut(); }

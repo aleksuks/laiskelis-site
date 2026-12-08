@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Raidės</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
+<link rel="stylesheet" href="../teacher/style.css?v=202612031200">
+<style>
+  /* "Raidės": the "Kortelės" game for one student on her own: the Russian
+     alphabet, printed ↔ handwritten ↔ sound. No login, nothing on the server:
+     progress stays in this browser (localStorage). */
+  @font-face { font-family: "Marck Script"; src: url("../fonts/MarckScript-Regular.ttf") format("truetype"); font-display: block; }
+  body { background: var(--board); }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-left, 0px)) 48px; display: flex; flex-direction: column; gap: 16px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; color: var(--ink-dim); font-weight: 700; }
+  h1 { font-family: var(--marker); font-size: 44px; line-height: 1; margin: 0; color: var(--blue); }
+  #boat .boat-sea { --bw: 90px; cursor: pointer; }
+  #boat .boat-ride { left: calc(var(--bw) / 2 + var(--x, 0) * (100% - var(--bw))); transition: left 0.8s ease-out; }
+  #boat .boat-sea::before { content: "⚓"; position: absolute; right: 6px; top: 6px; font-size: 22px; }
+  .hand { font-family: "Marck Script", cursive; font-weight: 400; }
+  .fcard { min-height: 170px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; text-align: center; }
+  .fcard.ok { border-color: var(--green); }
+  .fcard.bad { border-color: var(--red); }
+  .fcard.new { border-color: var(--point); }
+  .front { font-size: 64px; line-height: 1.1; color: var(--blue); font-weight: 700; }
+  .front.hand { font-size: 80px; }
+  .tap { font-size: 16px; color: var(--ink-dim); }
+  .show { display: flex; gap: 28px; align-items: baseline; justify-content: center; }
+  .show span { font-size: 56px; line-height: 1.1; font-weight: 700; color: var(--blue); }
+  .show .hand { font-size: 70px; }
+  .show .snd { font-size: 30px; color: var(--ink); }
+  .fchoices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fchoices button { min-height: 64px; border: 2px solid var(--frame); border-radius: 14px; background: #fff; font: inherit; font-size: 24px; font-weight: 700; color: var(--ink); padding: 6px 10px; }
+  .fchoices button.hand { font-size: 40px; }
+  .fchoices button.ok { border-color: var(--green); background: var(--green); color: #fff; }
+  .fchoices button.bad { border-color: var(--red); background: var(--red); color: #fff; }
+  .fchoices button:disabled:not(.ok):not(.bad) { opacity: 0.5; }
+  .btn { justify-content: center; padding: 14px 20px; font-size: 18px; }
+  .done { font-size: 22px; font-weight: 700; color: var(--green); text-align: center; }
+  .reset { align-self: center; border: 0; background: none; min-height: 44px; color: var(--ink-dim); text-decoration: underline; font: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Raidės</h1><span id="prog"></span></div>
+  <div id="boat" title="Paspausk: kita burės spalva"></div>
+  <div class="fcard" id="card"></div>
+  <div class="fchoices" id="choices"></div>
+  <button class="btn" type="button" id="next" hidden>Toliau</button>
+  <button class="reset" type="button" id="reset">Pradėti iš naujo</button>
+</div>
+
+<script src="../teacher/sound.js"></script>
+<script src="../teacher/boat.js?v=202612031400"></script>
+<script>
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  // [letter, sound in Lithuanian, mix-up group]. Easy look-alikes first, false friends (В Н Р С У Х) next.
+  var CHUNKS = [
+    [["Аа", "a"], ["Оо", "o"], ["Кк", "k", "zh"], ["Мм", "m", "mt"], ["Тт", "t", "mt"], ["Ее", "je", "e"]],
+    [["Бб", "b", "bv"], ["Дд", "d", "dl"], ["Лл", "l", "dl"], ["Пп", "p", "p"], ["Гг", "g", "p"], ["Зз", "z"]],
+    [["Вв", "v", "bv"], ["Нн", "n", "i"], ["Рр", "r", "p"], ["Сс", "s"], ["Уу", "u", "u"], ["Хх", "ch", "zh"]],
+    [["Ии", "i", "i"], ["Йй", "j", "i"], ["Жж", "ž", "zh"], ["Фф", "f"], ["Цц", "c", "sh"], ["Чч", "č", "u"]],
+    [["Шш", "š", "sh"], ["Щщ", "šč", "sh"], ["Ыы", "ы (kietas i)", "zn"], ["Ээ", "e", "e"], ["Юю", "ju", "ja"], ["Яя", "ja", "ja"]],
+    [["Ёё", "jo", "e"], ["Ьь", "minkštumo ženklas", "zn"], ["Ъъ", "kietumo ženklas", "zn"]],
+  ];
+  var L = [], chunkOf = [];
+  CHUNKS.forEach(function (c, ci) { c.forEach(function (x) { L.push({ ch: x[0], snd: x[1], g: x[2] }); chunkOf.push(ci); }); });
+  // a card = kind + letter: s printed → sound, c printed → handwritten, p handwritten → printed
+  var KINDS = ["s", "c", "p"], TOTAL = L.length * KINDS.length, AGAIN = 3, KEY = "raides-v1";
+
+  var st = { known: {}, seen: {}, sail: Math.floor(Math.random() * Boat.SAILS.length) };
+  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+
+  function shuffled(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  // Chunk by chunk: first meet each new letter ("n"), then its three cards mixed with the chunk's.
+  var deck = [];
+  function build() {
+    deck = [];
+    var at = 0;
+    CHUNKS.forEach(function (c) {
+      var idx = c.map(function (x, k) { return at + k; }), cards = [];
+      at += c.length;
+      idx.forEach(function (i) { if (!st.seen[i]) deck.push("n" + i); KINDS.forEach(function (k) { cards.push(k + i); }); });
+      deck = deck.concat(shuffled(cards).filter(function (k) { return !st.known[k]; }));
+    });
+  }
+
+  // The right letter + three others: its mix-up group, then letters already met, then any.
+  function options(i) {
+    var same = [], met = [], rest = [];
+    L.forEach(function (x, j) {
+      if (j === i) return;
+      (L[i].g && x.g === L[i].g ? same : st.seen[j] ? met : rest).push(j);
+    });
+    return shuffled([i].concat(shuffled(same).concat(shuffled(met), shuffled(rest)).slice(0, 3)));
+  }
+
+  function face(i, kind) {   // how letter i looks on a card / button of this kind
+    return kind === "snd" ? L[i].snd : L[i].ch.charAt(0) + " " + L[i].ch.charAt(1);
+  }
+  function span(text, cls) { var s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; }
+  function whole(i) {   // printed, handwritten, sound side by side
+    var d = document.createElement("div");
+    d.className = "show";
+    d.append(span(face(i)), span(face(i), "hand"), span(L[i].snd, "snd"));
+    return d;
+  }
+
+  var opts = null, pick = null, sea = null;
+  function drawBoat() {
+    sea = Boat.sea({ s: st.sail, p: 0, h: 0, f: 1 });
+    sea.style.setProperty("--x", Object.keys(st.known).length / TOTAL);
+    sea.addEventListener("click", function () { st.sail = (st.sail + 1) % Boat.SAILS.length; save(); Sound.pop(); drawBoat(); });
+    el("boat").replaceChildren(sea);
+  }
+
+  function render() {
+    var n = Object.keys(st.known).length;
+    el("prog").textContent = n + " / " + TOTAL;
+    if (sea) sea.style.setProperty("--x", n / TOTAL);
+    var card = el("card"), box = el("choices");
+    box.replaceChildren();
+    el("next").hidden = true;
+    if (!deck.length) {
+      card.className = "fcard ok";
+      card.replaceChildren(span("⚓ Visas raides žinai!", "done"));
+      return;
+    }
+    var key = deck[0], kind = key.charAt(0), i = +key.slice(1);
+    if (kind === "n") {
+      card.className = "fcard new";
+      card.replaceChildren(span("Nauja raidė", "tap"), whole(i));
+      el("next").hidden = false;
+      return;
+    }
+    if (!opts || opts.key !== key) opts = { key: key, list: options(i) };
+    card.className = "fcard" + (pick ? (pick.right ? " ok" : " bad") : "");
+    var front = span(face(i), "front" + (kind === "p" ? " hand" : ""));
+    var ask = span(kind === "s" ? "Kaip skamba?" : kind === "c" ? "Kaip ji parašyta ranka?" : "Kuri tai raidė?", "tap");
+    card.replaceChildren(front, ask);
+    if (pick && !pick.right) card.replaceChildren(whole(i));
+    opts.list.forEach(function (j) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = kind === "s" ? L[j].snd : face(j);
+      if (kind === "c") b.className = "hand";
+      b.disabled = !!pick;
+      if (pick && j === i) b.classList.add("ok");
+      else if (pick && j === pick.choice) b.classList.add("bad");
+      b.addEventListener("click", function () { choose(j); });
+      box.appendChild(b);
+    });
+  }
+
+  function choose(j) {
+    if (pick) return;
+    var key = deck[0], right = j === +key.slice(1);
+    pick = { choice: j, right: right };
+    if (right) Sound.pop();   // a miss stays quiet, as in "Kortelės"
+    render();
+    setTimeout(function () {
+      deck.shift();
+      if (right) { st.known[key] = true; save(); }
+      else deck.splice(Math.min(AGAIN, deck.length), 0, key);
+      if (!deck.length) Sound.right();
+      pick = null;
+      opts = null;
+      render();
+    }, right ? 700 : 2500);
+  }
+
+  el("next").addEventListener("click", function () {
+    st.seen[+deck.shift().slice(1)] = true;
+    save();
+    render();
+  });
+  el("reset").addEventListener("click", function () {
+    if (!confirm("Pradėti iš naujo? Išmoktos raidės bus pamirštos.")) return;
+    st.known = {};
+    st.seen = {};
+    save();
+    build();
+    drawBoat();
+    render();
+  });
+
+  build();
+  drawBoat();
+  if (document.fonts) document.fonts.load('40px "Marck Script"', "Аа").then(render, render); else render();
+})();
+</script>
+</body>
+</html>
