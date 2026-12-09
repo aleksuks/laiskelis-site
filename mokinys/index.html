@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="../teacher/style.css?v=202612031200">
+<link rel="stylesheet" href="../teacher/style.css?v=202612091200">
 <link rel="stylesheet" href="../teacher/art.css">
 <style>
   /* The phone side of the whiteboard. Quiz tiles keep the four colours
@@ -386,6 +386,30 @@
   .hpreview p { margin: 0 0 4px; }
   .hpreview .empty { color: var(--ink-dim); font-weight: 400; }
 
+  /* "Draugas ateivis" (265): your own alien, or the one you hear about */
+  .ahead { margin: 0; font-size: 19px; font-weight: 700; color: var(--blue); }
+  .aprev { position: sticky; top: 0; z-index: 2; background: #fff; border: 2px dashed var(--frame); border-radius: 14px; padding: 8px 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+  .alines p { margin: 0 0 3px; font-size: 16px; line-height: 1.25; color: var(--blue); font-weight: 700; }
+  .alines .empty { color: var(--ink-dim); font-weight: 400; }
+  .aform { display: flex; flex-direction: column; gap: 14px; }
+  .aname { font: inherit; font-size: 22px; padding: 10px 12px; border: 2px solid var(--frame); border-radius: 12px; width: 100%; box-sizing: border-box; }
+  .atiles { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .atiles button { min-height: 52px; justify-content: center; }
+  .hgender button { text-transform: none; }
+  .ame { background: #fff; border: 2px solid var(--frame); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .ame .alines p { font-size: 20px; }
+  .arow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .afig { margin: 0; text-align: center; }
+  .afig b { font-size: 22px; color: var(--blue); }
+  .afig p { margin: 0; color: var(--ink-dim); }
+  .avote { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .avote button { min-height: 64px; font: inherit; font-size: 22px; font-weight: 700; border: 2px solid var(--frame); border-radius: 14px; background: #fff; color: var(--ink); }
+  .avote button[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 2px var(--blue); background: #eef4ff; }
+  .aphr section { margin-bottom: 10px; }
+  .aphr h3 { margin: 0 0 4px; font-size: 18px; color: var(--ink-dim); }
+  .aphr p { margin: 0 0 4px; font-size: 17px; }
+  .ascore { margin: 0; font-size: 24px; font-weight: 700; color: var(--green); }
+
   /* "Kortelės" (256): a flashcard, and your own boat on top */
   #fBoat .boat-sea { --bw: 96px; }
   #fBoat.big .boat-sea { --bw: 150px; }
@@ -561,6 +585,14 @@
     <p id="hMsg" class="msg" hidden></p>
   </div>
 
+  <!-- "Draugas ateivis" (265) -->
+  <div id="alien" class="screen" hidden>
+    <div class="top"><span id="aStep"></span><span class="top-right" id="aPair"></span></div>
+    <p class="ahead" id="aHead"></p>
+    <div class="screen" id="aBody"></div>
+    <p id="aMsg" class="msg" hidden></p>
+  </div>
+
   <!-- "Kortelės" (256) -->
   <div id="flash" class="screen" hidden>
     <div class="top"><span id="fProgress"></span><span class="top-right"><span class="fwarn" id="fWarn"></span></span></div>
@@ -593,11 +625,12 @@
 <script src="../teacher/plants.js?v=202611111900"></script>
 <script src="../teacher/draw.js?v=202610291300"></script>
 <script src="../teacher/who.js?v=202612021200"></script>
+<script src="../teacher/alien.js?v=202612091200"></script>
 <script src="../teacher/boat.js?v=202612031400"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
-  var SCREENS = ["login", "mood", "rule", "question", "result", "stats", "pinView", "game", "draw", "who", "flash"];
+  var SCREENS = ["login", "mood", "rule", "question", "result", "stats", "pinView", "game", "draw", "who", "flash", "alien"];
   var TOKEN_KEY = "mokinys.token";
 
   var QUESTION_SECONDS = 30;   // per question; a timeout counts as wrong
@@ -798,6 +831,8 @@
       run = res.run;
       if (run) run.order = scramble(run.content, run.id + "|" + res.name);
       sendAway();   // reopened after closing the browser: no longer away
+      if (res.alien) { game = null; draw = null; who = null; flash = null; alien = res.alien; showAlien(); return; }
+      alien = null;
       if (res.flash) { game = null; draw = null; who = null; flash = res.flash; showFlash(); return; }
       flash = null;
       if (res.who) { game = null; draw = null; who = res.who; showWho(); return; }
@@ -810,7 +845,7 @@
       if (run) route(); else openStats();
     }).catch(function (err) {
       if (signedOut(err)) return;
-      if (screen === "game" || screen === "draw" || screen === "who" || screen === "flash") return;   // a missed poll: the next one tries again
+      if (screen === "game" || screen === "draw" || screen === "who" || screen === "flash" || screen === "alien") return;   // a missed poll: the next one tries again
       if (screen === "stats") statsError(err.message); else showLogin(err.message);
     });
   }
@@ -1646,7 +1681,7 @@
 
   // Coming back to the tab is the moment a quiz may have started.
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden && token && (screen === "stats" || screen === "game" || screen === "draw" || screen === "who" || screen === "flash")) refresh();
+    if (!document.hidden && token && (screen === "stats" || screen === "game" || screen === "draw" || screen === "who" || screen === "flash" || screen === "alien")) refresh();
     if (!document.hidden && screen === "login") checkGuestOpen();
   });
 
@@ -2233,6 +2268,301 @@
   function whoMsg(text) {
     el("hMsg").textContent = text;
     el("hMsg").hidden = false;
+  }
+
+  /* ---------- "Draugas ateivis" (265) ---------- */
+
+  // lobby: the phrases; secret: build your own alien (saved on every change,
+  // "Baigiau" = ready); r1 / r2: the listener fills in what they hear, the
+  // one who answers sees their own alien in sentences; match: the aliens of
+  // the pair side by side and ✅ / ❌; results: your scores. What is being
+  // edited is the phone's own until the phase changes; the poll brings the rest.
+  var alien = null;
+  var aLocal = { key: "", a: {}, ready: false, dirty: false, saving: false, timer: null, vote: null };
+
+  function aNames() {
+    var n = {};
+    (alien.group || []).forEach(function (p) { n[p.id] = p.name; });
+    return n;
+  }
+  function aOthers() { return (alien.group || []).filter(function (p) { return p.id !== alien.me; }); }
+  function aEditing() {
+    return alien.phase === "secret" && alien.role !== null && alien.role !== undefined ||
+           (alien.phase === "r1" || alien.phase === "r2") && !!alien.speaker;
+  }
+
+  function showAlien() {
+    clearTimers();
+    startGamePoll();
+    keepAwake();
+    var al = alien, edit = aEditing();
+    var key = al.id + ":" + al.phase + ":" + (al.speaker || "") + ":" + (edit ? "e" : "v") + ":" + al.short;
+    var fresh = key !== aLocal.key;
+    if (fresh) {
+      if (aLocal.key && screen === "alien") Sound.pop();
+      aLocal.key = key;
+      aLocal.a = JSON.parse(JSON.stringify((al.phase === "secret" ? al.alien : al.heard) || {}));
+      aLocal.ready = !!al.ready;
+      aLocal.dirty = false;
+      el("aMsg").hidden = true;
+    }
+    if (al.phase !== "match" || Date.now() - (aLocal.votedAt || 0) > 3000) aLocal.vote = al.vote;
+    el("aStep").textContent = { lobby: "Draugas ateivis", secret: "Slaptas ateivis", r1: "1 raundas", r2: "2 raundas",
+                                match: "Ar jie tinka?", results: "Rezultatai" }[al.phase] || "";
+    var others = aOthers().map(function (p) { return p.name; });
+    el("aPair").textContent = others.length ? "Pora: " + others.join(", ") : "";
+    if (screen !== "alien") show("alien");
+    if (edit) { if (fresh || !el("aBody").querySelector(".aform")) renderAlienForm(); }
+    else renderAlienView();
+  }
+
+  function aPara(text, cls) {
+    var p = document.createElement("p");
+    if (cls) p.className = cls;
+    p.textContent = text;
+    return p;
+  }
+
+  function aPhrases(lists) {
+    var box = document.createElement("div");
+    box.className = "aphr";
+    lists.forEach(function (l) {
+      var sec = document.createElement("section");
+      var h = document.createElement("h3");
+      h.textContent = l[0];
+      sec.appendChild(h);
+      l[1].forEach(function (t) { sec.appendChild(aPara(t)); });
+      box.appendChild(sec);
+    });
+    return box;
+  }
+
+  function aCard(a, name, sub) {
+    var f = document.createElement("figure");
+    f.className = "afig";
+    f.appendChild(Alien.svg(a, { size: 170 }));
+    var c = document.createElement("figcaption");
+    var b = document.createElement("b");
+    b.textContent = name;
+    c.appendChild(b);
+    if (sub) c.appendChild(aPara(sub));
+    f.appendChild(c);
+    return f;
+  }
+
+  // Everything but the editing form.
+  function renderAlienView() {
+    var al = alien, body = el("aBody"), names = aNames(), out = [];
+    var head = el("aHead");
+    if (al.phase === "lobby") {
+      head.textContent = "Tuoj gausi porą. Kartok frazes.";
+      out.push(aPhrases([["Спросить", Alien.PHRASES.ask], ["Рассказать", Alien.PHRASES.tell]]));
+    } else if (al.role === null || al.role === undefined || !aOthers().length) {
+      head.textContent = "Palauk: ieškome tau poros.";
+    } else if (al.phase === "secret") {
+      head.textContent = "Palauk kitų.";
+    } else if (al.phase === "r1" || al.phase === "r2") {
+      // you answer: your alien in sentences, the phone stays with you
+      var ask = aOthers().map(function (p) { return p.name; }).join(", ");
+      head.textContent = ask + " klausia tavęs. Atsakyk rusiškai. Telefono neparodyk!";
+      var me = document.createElement("div");
+      me.className = "ame";
+      me.appendChild(Alien.svg(al.alien, { size: 150 }));
+      var lines = document.createElement("div");
+      lines.className = "alines";
+      Alien.lines(al.alien).forEach(function (t) { lines.appendChild(aPara(t)); });
+      me.appendChild(lines);
+      out.push(me);
+    } else if (al.phase === "match") {
+      head.textContent = "Ar jūsų ateiviai tinka vienas kitam? Pasikalbėkit ir spausk.";
+      var row = document.createElement("div");
+      row.className = "arow";
+      (al.group || []).forEach(function (p) {
+        row.appendChild(aCard(p.alien || {}, p.alien && p.alien.name || "?", p.name));
+      });
+      out.push(row);
+      var votes = document.createElement("div");
+      votes.className = "avote";
+      [[true, "✅ Tinka"], [false, "❌ Netinka"]].forEach(function (v) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = v[1];
+        b.setAttribute("aria-pressed", String(aLocal.vote === v[0]));
+        b.addEventListener("click", function () { alienVote(v[0]); });
+        votes.appendChild(b);
+      });
+      out.push(votes);
+      out.push(aPhrases([["Пара", Alien.PHRASES.pair]]));
+    } else if (al.phase === "results") {
+      head.textContent = "👀 Žiūrėk į ekraną.";
+      (al.scores || []).forEach(function (s) {
+        if (s.listener === al.me) out.push(aPara("Tu išgirdai " + (names[s.speaker] || "?") + ": " + s.score + " / " + al.of, "ascore"));
+        else if (s.speaker === al.me) out.push(aPara((names[s.listener] || "?") + " išgirdo tave: " + s.score + " / " + al.of, "ascore"));
+      });
+    }
+    body.replaceChildren.apply(body, out);
+  }
+
+  function alienVote(v) {
+    aLocal.vote = v;
+    aLocal.votedAt = Date.now();
+    Sound.pop();
+    renderAlienView();
+    rpc("teacher_student_alien_vote", { p_token: token, p_game: alien.id, p_vote: v }).catch(function (err) {
+      if (signedOut(err)) return;
+      if (err.code !== "teacher_quiz_closed") alienMsg(err.message);
+    });
+  }
+
+  // Your own alien (secret) or what you hear (r1 / r2): он/она, a name, a pick per field.
+  function renderAlienForm() {
+    var al = alien, own = al.phase === "secret", a = aLocal.a, g = a.g;
+    var names = aNames();
+    el("aHead").textContent = own ? "Sukurk savo draugą ateivį. Niekam nerodyk!" :
+      "Atsako " + (names[al.speaker] || "draugas") + ". Klausk rusiškai ir pildyk, ką išgirsti.";
+    var form = document.createElement("div");
+    form.className = "aform";
+
+    var pv = document.createElement("div");
+    pv.className = "aprev";
+    form.appendChild(pv);
+
+    var gs = document.createElement("section");
+    gs.className = "hgroup";
+    var gh = document.createElement("h3");
+    gh.textContent = own ? "Друг или подруга?" : "Это друг или подруга?";
+    var gb = document.createElement("div");
+    gb.className = "hgender";
+    [["m", "друг"], ["f", "подруга"]].forEach(function (x) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = x[1];
+      b.setAttribute("aria-pressed", String(g === x[0]));
+      b.addEventListener("click", function () { a.g = x[0]; Sound.pop(); renderAlienForm(); saveAlien(); });
+      gb.appendChild(b);
+    });
+    gs.append(gh, gb);
+    form.appendChild(gs);
+
+    var ns = document.createElement("section");
+    ns.className = "hgroup";
+    var nh = document.createElement("h3");
+    nh.textContent = own ? "Как зовут?" : Alien.nameAsk(g);
+    var inp = document.createElement("input");
+    inp.type = "text";
+    inp.maxLength = 20;
+    inp.className = "aname";
+    inp.placeholder = own ? "Шмидли, Блоп, Зорг…" : "";
+    inp.autocomplete = "off";
+    inp.value = a.name || "";
+    inp.addEventListener("input", function () {
+      if (inp.value.trim()) a.name = inp.value; else delete a.name;
+      renderAlienPreview();
+      saveAlien();
+    });
+    ns.append(nh, inp);
+    form.appendChild(ns);
+
+    Alien.fields(al.short).forEach(function (f) {
+      var sec = document.createElement("section");
+      sec.className = "hgroup";
+      var h = document.createElement("h3");
+      h.textContent = own ? f.t + (f.lt ? " (" + f.lt + ")" : "") : Alien.ask(f, g);
+      var tiles = document.createElement("div");
+      tiles.className = "htiles atiles";
+      f.o.forEach(function (o, i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(a[f.k] === i));
+        var ru = document.createElement("span");
+        ru.className = "ru";
+        ru.textContent = Alien.label(f, i, g);
+        b.appendChild(ru);
+        if (f.lto && f.lto[i]) {
+          var lt = document.createElement("span");
+          lt.className = "lt";
+          lt.textContent = f.lto[i];
+          b.appendChild(lt);
+        }
+        b.addEventListener("click", function () {
+          if (a[f.k] === i) delete a[f.k]; else a[f.k] = i;
+          Sound.pop();
+          tiles.querySelectorAll("button").forEach(function (x, j) { x.setAttribute("aria-pressed", String(a[f.k] === j)); });
+          renderAlienPreview();
+          saveAlien();
+        });
+        tiles.appendChild(b);
+      });
+      sec.append(h, tiles);
+      form.appendChild(sec);
+    });
+
+    if (own) {
+      var done = document.createElement("button");
+      done.className = "btn";
+      done.type = "button";
+      done.id = "aDone";
+      done.textContent = "Baigiau";
+      done.hidden = aLocal.ready;
+      done.addEventListener("click", function () {
+        var n = Alien.fields(al.short).filter(function (f) { return typeof a[f.k] === "number"; }).length;
+        if (!a.g || !a.name || n < Alien.fields(al.short).length) { alienMsg("Užpildyk viską: друг ar подруга, vardą ir visus laukus."); return; }
+        aLocal.ready = true;
+        el("aMsg").hidden = true;
+        Sound.right();
+        done.hidden = true;
+        sent.hidden = false;
+        saveAlien(true);
+      });
+      var sent = document.createElement("p");
+      sent.className = "verdict ok";
+      sent.textContent = "Paruošta. Dar gali keisti.";
+      sent.hidden = !aLocal.ready;
+      form.append(done, sent);
+    }
+    el("aBody").replaceChildren(form);
+    renderAlienPreview();
+  }
+
+  function renderAlienPreview() {
+    var pv = el("aBody").querySelector(".aprev");
+    if (!pv) return;
+    var lines = document.createElement("div");
+    lines.className = "alines";
+    var ls = Alien.lines(aLocal.a);
+    if (!ls.length) lines.appendChild(aPara("Pasirink.", "empty"));
+    ls.forEach(function (t) { lines.appendChild(aPara(t)); });
+    pv.replaceChildren(Alien.svg(aLocal.a, { size: 150 }), lines);
+  }
+
+  // A short wait gathers quick taps into one save; one save in flight.
+  function saveAlien(now) {
+    if (!alien || !aEditing()) return;
+    aLocal.dirty = true;
+    if (aLocal.timer) clearTimeout(aLocal.timer);
+    aLocal.timer = setTimeout(sendAlien, now ? 0 : 400);
+  }
+  function sendAlien() {
+    aLocal.timer = null;
+    if (!alien || !aLocal.dirty || aLocal.saving) return;
+    aLocal.saving = true;
+    aLocal.dirty = false;
+    var game = alien.id, own = alien.phase === "secret";
+    var call = own
+      ? rpc("teacher_student_alien_save", { p_token: token, p_game: game, p_alien: aLocal.a, p_ready: aLocal.ready })
+      : rpc("teacher_student_alien_heard", { p_token: token, p_game: game, p_alien: aLocal.a });
+    call.catch(function (err) {
+      if (signedOut(err)) return;
+      if (err.code !== "teacher_quiz_closed") alienMsg(err.message);
+    }).then(function () {
+      aLocal.saving = false;
+      if (aLocal.dirty && alien && alien.id === game) sendAlien();
+    });
+  }
+
+  function alienMsg(text) {
+    el("aMsg").textContent = text;
+    el("aMsg").hidden = false;
   }
 
   /* ---------- "Kortelės" (256) ---------- */

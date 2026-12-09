@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="style.css?v=202612031600">
+<link rel="stylesheet" href="style.css?v=202612091200">
 <link rel="stylesheet" href="art.css?v=202610151450">
 </head>
 <body>
@@ -289,6 +289,23 @@
   <div class="words-stage draw-stage" id="whoStage" hidden></div>
 </div>
 
+<!-- ---------- "Draugas ateivis" (265): pairs ask about each other's secret alien friend ---------- -->
+<div class="full" id="alienGame" hidden>
+  <div class="bar">
+    <h2 class="full-title" id="alienTitle"></h2>
+    <span class="live-count" id="alienCount"></span>
+    <button class="btn quiet" type="button" id="alienBack" aria-label="Atgal" hidden>←</button>
+    <button class="btn" type="button" id="alienNext" hidden>Toliau</button>
+    <button class="btn quiet" type="button" id="alienPhr" hidden>Frazės</button>
+    <button class="btn quiet" type="button" id="alienShort" hidden>Mažiau laukų</button>
+    <button class="btn" type="button" id="alienStop" hidden>Baigti</button>
+    <button class="btn quiet" type="button" id="alienClose">Uždaryti</button>
+  </div>
+  <p id="alienError" class="msg" hidden style="margin: 0 20px"></p>
+  <div class="quiz-pick" id="alienPick"></div>
+  <div class="words-stage draw-stage" id="alienStage" hidden></div>
+</div>
+
 <!-- ---------- "Kortelės" (256): flashcards on the phones, a boat per student on the board ---------- -->
 <div class="full" id="flashGame" hidden>
   <div class="bar">
@@ -455,6 +472,7 @@
 <script src="plants.js?v=202611121200"></script>
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
+<script src="alien.js?v=202612091200"></script>
 <script src="boat.js?v=202612031600"></script>
 <script src="sea.js?v=202612031900"></script>
 <script>
@@ -4863,6 +4881,325 @@
     else if (fg && fg.board && fg.board.live && !el("flashGame").hidden) { refreshFlash(); fgStart(); }
   });
 
+  /* ---------- "Draugas ateivis" (265) ---------- */
+
+  // Lesson 26 of grade 10: the phones are put in pairs (an odd one makes a
+  // three) when the teacher leaves the lobby; everyone builds a secret alien
+  // friend; in round 1 role 0 answers and the partner fills in what they hear
+  // (the board draws the heard versions live), in round 2 the other way; then
+  // the real aliens side by side, ✅ / ❌ from each phone, and how many fields
+  // each listener got right (a round's score only once it is over). The
+  // teacher moves the phases, and can go back one. "Mažiau laukų" plays only
+  // name, planet, height, colour and eyes.
+  var ALIEN_POLL_MS = 2000;   // tuning knob
+  var ALIEN_STEPS = ["lobby", "secret", "r1", "r2", "match", "results"];
+  var ALIEN_TITLE = { lobby: "Jungiamės", secret: "Slaptas ateivis", r1: "1 raundas", r2: "2 raundas",
+                      match: "Ar jie tinka?", results: "Rezultatai" };
+  var ALIEN_NEXT = { lobby: "Poros!", secret: "1 raundas →", r1: "2 raundas →", r2: "Ar tinka? →", match: "Rezultatai →" };
+  var ag = null;            // { cls, board, mode: pick|game, phrases, moving }
+  var agPoll = null;
+
+  function alienFail(err) {
+    if (err && err.code === "teacher_denied") { closeAlien(); return signOut(); }
+    el("alienError").textContent = err.code === "teacher_word_few" ? "Reikia bent dviejų telefonų." : err.message;
+    el("alienError").hidden = false;
+  }
+
+  function openAlien() {
+    ag = { cls: current, mode: "pick", phrases: false };
+    el("alienError").hidden = true;
+    openFull(el("alienGame"));
+    rpc("teacher_alien_board", { p_token: token, p_class: ag.cls.id }).then(function (b) {
+      if (b && b.live) { ag.board = b; ag.mode = "game"; agStart(); renderAlien(); }
+      else showAlienPick();
+    }).catch(alienFail);
+  }
+
+  function closeAlien() {
+    agStop();
+    closeFull(el("alienGame"));
+    ag = null;
+  }
+
+  function showAlienPick() {
+    ag.mode = "pick";
+    ag.board = null;
+    agStop();
+    renderAlien();
+    var card = document.createElement("div");
+    card.className = "quiz-card";
+    var h = document.createElement("h3");
+    h.textContent = "Мой друг – инопланетянин";
+    var meta = document.createElement("p");
+    meta.className = "skill";
+    meta.textContent = Alien.CAN;
+    var row = document.createElement("div");
+    row.className = "quiz-go";
+    var go = document.createElement("button");
+    go.className = "btn";
+    go.type = "button";
+    go.textContent = "Pradėti";
+    go.addEventListener("click", function () {
+      go.disabled = true;
+      rpc("teacher_alien_start", { p_token: token, p_class: ag.cls.id })
+        .then(function () {
+          ag.cls.live_run = ag.cls.live_game = null;
+          renderLiveDot();
+          ag.mode = "game";
+          ag.board = { phase: "lobby" };
+          return refreshAlien();
+        })
+        .then(agStart)
+        .catch(alienFail)
+        .then(function () { go.disabled = false; });
+    });
+    row.appendChild(go);
+    card.append(h, meta, row);
+    el("alienPick").replaceChildren(card);
+  }
+
+  function refreshAlien() {
+    if (!ag) return Promise.resolve();
+    return rpc("teacher_alien_board", { p_token: token, p_class: ag.cls.id }).then(function (b) {
+      if (!ag) return;
+      ag.board = b;
+      if (!b || !b.live) agStop();
+      renderAlien();
+    }).catch(alienFail);
+  }
+
+  function agStart() { if (!agPoll && !document.hidden) agPoll = setInterval(refreshAlien, ALIEN_POLL_MS); }
+  function agStop() { if (agPoll) { clearInterval(agPoll); agPoll = null; } }
+
+  function setAlienPhase(phase) {
+    if (!ag || ag.moving) return;
+    ag.moving = true;
+    el("alienNext").disabled = el("alienBack").disabled = true;
+    return rpc("teacher_alien_phase", { p_token: token, p_game: ag.board.id, p_phase: phase })
+      .then(function () {
+        el("alienError").hidden = true;
+        if (phase === "match" || phase === "results") Sound.fanfare(); else Sound.pop();
+        if (ag) ag.phrases = false;
+        return refreshAlien();
+      })
+      .catch(alienFail)
+      .then(function () {
+        if (ag) ag.moving = false;
+        el("alienNext").disabled = el("alienBack").disabled = false;
+      });
+  }
+
+  function alienPresent() {
+    var b = ag.board;
+    return (b.phones || []).filter(function (p) { return p.seen_s <= b.present_s; });
+  }
+
+  // [{ grp, members: [phone…] }] in group order; phones with no group apart.
+  function alienGroups() {
+    var by = {}, out = [];
+    (ag.board.phones || []).forEach(function (p) {
+      if (p.grp === null || p.grp === undefined) return;
+      if (!by[p.grp]) { by[p.grp] = { grp: p.grp, members: [] }; out.push(by[p.grp]); }
+      by[p.grp].members.push(p);
+    });
+    out.forEach(function (g) { g.members.sort(function (a, b) { return a.role - b.role; }); });
+    return out.sort(function (a, b) { return a.grp - b.grp; });
+  }
+
+  function renderAlien() {
+    if (!ag) return;
+    var b = ag.board, m = ag.mode, live = b && b.live, phase = m === "game" && b ? b.phase : null;
+    el("alienTitle").textContent = m === "pick" ? "Draugas ateivis · " + ag.cls.grade + " klasė" :
+      "Draugas ateivis" + (phase ? " · " + ALIEN_TITLE[phase] : "");
+    el("alienPick").hidden = m !== "pick";
+    el("alienStage").hidden = m !== "game";
+    var on = m === "game" && live;
+    el("alienStop").hidden = el("alienPhr").hidden = el("alienShort").hidden = !on;
+    el("alienNext").hidden = !on || !ALIEN_NEXT[phase];
+    el("alienNext").textContent = ALIEN_NEXT[phase] || "";
+    el("alienBack").hidden = !on || phase === "lobby" || phase === "secret";
+    el("alienPhr").textContent = ag.phrases ? "Atgal į žaidimą" : "Frazės";
+    el("alienShort").textContent = b && b.short ? "Visi laukai" : "Mažiau laukų";
+    if (!on) {
+      el("alienCount").textContent = "";
+      if (m === "game") el("alienStage").replaceChildren();
+      return;
+    }
+    var phones = b.phones || [];
+    el("alienCount").textContent = phase === "lobby" ? "Telefonų: " + alienPresent().length :
+      phase === "secret" ? "Paruošė: " + phones.filter(function (p) { return p.ready && p.grp !== null; }).length +
+        " / " + phones.filter(function (p) { return p.grp !== null; }).length : "";
+    var stage = el("alienStage");
+    stage.className = phase === "lobby" && !ag.phrases ? "words-stage draw-stage" : "words-stage alien-stage";
+    if (ag.phrases) return stage.replaceChildren(alienPhrases());
+    if (phase === "lobby") return renderAlienLobby();
+    renderAlienGroups();
+  }
+
+  function alienPhrases() {
+    var box = document.createElement("div");
+    box.className = "alien-phr";
+    [["Спросить", Alien.PHRASES.ask], ["Рассказать", Alien.PHRASES.tell], ["Пара", Alien.PHRASES.pair]].forEach(function (c) {
+      var col = document.createElement("section");
+      var h = document.createElement("h3");
+      h.textContent = c[0];
+      col.appendChild(h);
+      c[1].forEach(function (t) {
+        var p = document.createElement("p");
+        p.textContent = t;
+        col.appendChild(p);
+      });
+      box.appendChild(col);
+    });
+    return box;
+  }
+
+  function renderAlienLobby() {
+    var b = ag.board, names = b.names || {};
+    var main = document.createElement("div");
+    main.className = "dmain";
+    var chips = document.createElement("div");
+    chips.className = "dchips";
+    alienPresent().forEach(function (p) { chips.appendChild(drawChip(names[p.id] || "?", "on")); });
+    main.append(chips, alienPhrases());
+    el("alienStage").replaceChildren(joinAside("Telefonų: " + alienPresent().length), main);
+  }
+
+  function alienFig(a, caption, sub, size) {
+    var f = document.createElement("figure");
+    f.className = "alien-fig";
+    f.appendChild(Alien.svg(a, { size: size }));
+    var c = document.createElement("figcaption");
+    var nm = document.createElement("b");
+    nm.textContent = caption;
+    c.appendChild(nm);
+    if (sub) {
+      var s = document.createElement("span");
+      s.textContent = sub;
+      c.appendChild(s);
+    }
+    f.appendChild(c);
+    return f;
+  }
+
+  function alienVerdict(members) {
+    var v = members.map(function (p) { return p.vote; });
+    if (v.some(function (x) { return x === null || x === undefined; })) return "⏳";
+    if (v.every(function (x) { return x; })) return "💚";
+    if (v.every(function (x) { return !x; })) return "💔";
+    return "🤔";
+  }
+
+  function renderAlienGroups() {
+    var b = ag.board, names = b.names || {}, phase = b.phase, groups = alienGroups();
+    var rnd = phase === "r1" ? 1 : phase === "r2" ? 2 : 0, open = phase === "match" || phase === "results";
+    var heard = b.heard || [];
+    var score = function (h) { return h && h.score !== null && h.score !== undefined ? h.score + " / " + b.of : ""; };
+    var total = function (g) {
+      return heard.filter(function (h) { return g.members.some(function (p) { return p.id === h.speaker; }); })
+        .reduce(function (s, h) { return s + (h.score || 0); }, 0);
+    };
+    if (phase === "results") groups.sort(function (x, y) { return total(y) - total(x); });
+    var n = groups.length, size = Math.max(140, Math.min(320, Math.round(window.innerHeight * (n > 4 ? 0.24 : n > 2 ? 0.3 : 0.46))));
+    var wrap = document.createElement("div");
+    wrap.className = "alien-board";
+    if (phase === "results") {
+      var can = document.createElement("p");
+      can.className = "alien-can";
+      can.textContent = "«" + Alien.CAN + "» 🙂 😐 🙁";
+      wrap.appendChild(can);
+    }
+    var grid = document.createElement("div");
+    grid.className = "alien-grid";
+    groups.forEach(function (g) {
+      var card = document.createElement("div");
+      card.className = "alien-group";
+      var row = document.createElement("div");
+      row.className = "alien-row";
+      if (phase === "secret") {
+        g.members.forEach(function (p) {
+          var t = document.createElement("div");
+          t.className = "alien-who" + (p.ready ? " on" : "");
+          t.textContent = (p.ready ? "✓ " : "✏️ ") + (names[p.id] || "?");
+          row.appendChild(t);
+        });
+      } else if (rnd) {
+        g.members.forEach(function (p) {
+          var h = heard.filter(function (x) { return x.rnd === rnd && x.listener === p.id; })[0];
+          var spk = h ? h.speaker : null;
+          if (!h) {
+            // who answers this round: the one without a heard row is either the speaker or hasn't typed yet
+            var speakerRole = rnd === 1 ? 0 : g.members.length === 2 ? 1 : 2;
+            if (p.role === speakerRole) return;
+            spk = (g.members.filter(function (q) { return q.role === speakerRole; })[0] || {}).id;
+          }
+          var a = h ? h.alien : {};
+          row.appendChild(alienFig(a, a.name || "?", "Klausia " + (names[p.id] || "?") + ", atsako " + (names[spk] || "?"), size));
+        });
+        if (rnd === 2) {
+          var prev = heard.filter(function (x) { return x.rnd === 1 && g.members.some(function (p) { return p.id === x.listener; }); });
+          if (prev.length) {
+            var note = document.createElement("p");
+            note.className = "alien-score";
+            note.textContent = "1 raundas: " + prev.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
+            card.appendChild(note);
+          }
+        }
+      } else if (open) {
+        g.members.forEach(function (p, i) {
+          if (i) {
+            var heart = document.createElement("div");
+            heart.className = "alien-heart";
+            heart.textContent = i === 1 ? alienVerdict(g.members) : "";
+            row.appendChild(heart);
+          }
+          var mark = p.vote === true ? " ✅" : p.vote === false ? " ❌" : "";
+          row.appendChild(alienFig(p.alien || {}, (p.alien && p.alien.name || "?"), (names[p.id] || "?") + mark, size));
+        });
+        var sc = heard.filter(function (x) { return g.members.some(function (p) { return p.id === x.listener; }); });
+        if (sc.length) {
+          var line = document.createElement("p");
+          line.className = "alien-score";
+          line.textContent = "Išgirdo: " + sc.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
+          card.appendChild(line);
+        }
+      }
+      card.insertBefore(row, card.firstChild);
+      grid.appendChild(card);
+    });
+    var loose = (b.phones || []).filter(function (p) { return (p.grp === null || p.grp === undefined) && p.seen_s <= b.present_s; });
+    if (loose.length) {
+      var wait = document.createElement("div");
+      wait.className = "dchips";
+      loose.forEach(function (p) { wait.appendChild(drawChip("Laukia poros: " + (names[p.id] || "?"))); });
+      wrap.appendChild(wait);
+    }
+    wrap.appendChild(grid);
+    el("alienStage").replaceChildren(wrap);
+  }
+
+  el("alienClose").addEventListener("click", closeAlien);
+  el("alienNext").addEventListener("click", function () {
+    var i = ALIEN_STEPS.indexOf(ag.board.phase);
+    if (i >= 0 && i < ALIEN_STEPS.length - 1) setAlienPhase(ALIEN_STEPS[i + 1]);
+  });
+  el("alienBack").addEventListener("click", function () {
+    var i = ALIEN_STEPS.indexOf(ag.board.phase);
+    if (i > 1) setAlienPhase(ALIEN_STEPS[i - 1]);
+  });
+  el("alienPhr").addEventListener("click", function () { ag.phrases = !ag.phrases; renderAlien(); });
+  el("alienShort").addEventListener("click", function () {
+    rpc("teacher_alien_short", { p_token: token, p_game: ag.board.id, p_short: !ag.board.short }).then(refreshAlien).catch(alienFail);
+  });
+  el("alienStop").addEventListener("click", function () {
+    if (!confirm("Baigti žaidimą?")) return;
+    rpc("teacher_alien_stop", { p_token: token, p_game: ag.board.id }).then(refreshAlien).catch(alienFail);
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) agStop();
+    else if (ag && ag.board && ag.board.live && !el("alienGame").hidden) { refreshAlien(); agStart(); }
+  });
+
   /* ---------- Žaidimai ---------- */
 
   // The class games behind one tray button: a card per game; a game the
@@ -4874,6 +5211,8 @@
       text: "Piešia rusiškai, spėja lietuviškai." },
     { title: "Kas tai?", open: openWho, board: "teacher_who_board",
       text: "Aprašo klasės draugą žodžiais, klasė spėja, kas tai." },
+    { title: "Draugas ateivis", open: openAlien, board: "teacher_alien_board",
+      text: "Poromis: kiekvienas susikuria slaptą draugą ateivį, draugas klausinėja ir piešia jį telefone. Ekrane – ar išgirdo teisingai ir ar ateiviai tinka vienas kitam." },
     { title: "Kortelės", open: openFlash, board: "teacher_flash_board",
       text: "Žodžių kortelės telefone. Kas neatsako, to laivelis skęsta ir keliauja į „Miega“." },
     { title: "Raidės (vienam)", open: function () { window.open("../mokinys/raides.html", "_blank"); },
