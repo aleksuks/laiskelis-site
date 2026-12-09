@@ -3233,35 +3233,112 @@
     wg.cls.live_game = b && b.live ? b.id : null;
   }
 
+  // The word games' picker (268): categories of the grade (pick one or more) and how many
+  // words; teacher_word_mix deals that many at random into a hidden set, which the game
+  // starts on. actions(sel) -> [{label, quiet, go(setId)}]; sel = {cats, n, draw_items}.
+  // The last choice per grade is remembered on this computer.
+  var WORD_COUNTS = [10, 15, 20, 30];
+  function buildWordPick(box, grade, opt) {
+    box.replaceChildren();
+    var memKey = "wordPick:" + grade, mem = {};
+    try { mem = JSON.parse(localStorage.getItem(memKey) || "{}"); } catch (e) { mem = {}; }
+    return rpc("teacher_word_cats_for", { p_token: token, p_grade: grade }).then(function (cats) {
+      if (opt.draw) cats = cats.filter(function (c) { return c.draw_words || c.draw_items; });
+      if (!cats.length) {
+        var none = document.createElement("p");
+        none.className = "pick-head";
+        none.textContent = "Šiai klasei žodžių dar nėra";
+        box.appendChild(none);
+        return;
+      }
+      var on = new Set((mem.cats || []).filter(function (c) { return cats.some(function (x) { return x.cat === c; }); }));
+      var count = mem.n === 0 || WORD_COUNTS.indexOf(mem.n) >= 0 ? mem.n : 20;   // 0 = all
+      var bar = document.createElement("div");
+      bar.className = "wpick-bar";
+      var seg = document.createElement("div");
+      seg.className = "seg";
+      var go = document.createElement("div");
+      go.className = "wpick-go";
+      bar.append(seg, go);
+      box.appendChild(bar);
+
+      function size(c) { return opt.draw ? (grade < 9 && c.draw_items ? c.draw_items : c.draw_words) : c.n; }
+      function chosen() { return cats.filter(function (c) { return on.has(c.cat); }); }
+      function render() {
+        var sel = chosen(), total = sel.reduce(function (a, c) { return a + size(c); }, 0);
+        seg.replaceChildren();
+        var lab = document.createElement("span");
+        lab.className = "wpick-label";
+        lab.textContent = "Žodžių:";
+        seg.appendChild(lab);
+        WORD_COUNTS.concat([0]).forEach(function (n) {
+          var b = document.createElement("button");
+          b.className = "btn quiet";
+          b.type = "button";
+          b.textContent = n ? String(n) : "Visi" + (total ? " (" + total + ")" : "");
+          b.disabled = !!(n && total && n >= total);
+          b.setAttribute("aria-pressed", String(n === (count && total && count >= total ? 0 : count)));
+          b.addEventListener("click", function () { count = n; save(); render(); });
+          seg.appendChild(b);
+        });
+        go.replaceChildren();
+        var drawItems = sel.reduce(function (a, c) { return a + (c.draw_items || 0); }, 0);
+        opt.actions({ cats: sel, draw_items: drawItems }).forEach(function (a) {
+          var b = document.createElement("button");
+          b.className = "btn" + (a.quiet ? " quiet" : "");
+          b.type = "button";
+          b.textContent = a.label;
+          b.disabled = !sel.length;
+          b.addEventListener("click", function () {
+            b.disabled = true;
+            var n = count && count < total ? count : 10000;
+            rpc("teacher_word_mix", { p_token: token, p_grade: grade,
+                                      p_cats: sel.map(function (c) { return c.cat; }), p_n: n, p_draw: !!opt.draw })
+              .then(a.go)
+              .catch(opt.fail)
+              .then(function () { b.disabled = false; });
+          });
+          go.appendChild(b);
+        });
+        cards.forEach(function (k) { k.setAttribute("aria-pressed", String(on.has(k.dataset.cat))); });
+      }
+      function save() {
+        try { localStorage.setItem(memKey, JSON.stringify({ cats: Array.from(on), n: count })); } catch (e) { /* private mode */ }
+      }
+      var cards = cats.map(function (c) {
+        var k = document.createElement("button");
+        k.type = "button";
+        k.className = "quiz-card wpick-cat";
+        k.dataset.cat = c.cat;
+        var h = document.createElement("h3");
+        h.textContent = c.cat;
+        var meta = document.createElement("p");
+        meta.className = "skill";
+        meta.textContent = size(c) + " žodž.";
+        k.append(h, meta);
+        k.addEventListener("click", function () {
+          if (on.has(c.cat)) on.delete(c.cat); else on.add(c.cat);
+          save();
+          render();
+        });
+        box.appendChild(k);
+        return k;
+      });
+      render();
+    });
+  }
+
   function showWordPick() {
     wg.mode = "pick";
     wg.board = null;
     wgStopPoll();
     wgStopAuto();
     renderWordsBar();
-    el("wordsPick").replaceChildren();
-    rpc("teacher_word_sets_for", { p_token: token, p_grade: wg.cls.grade }).then(function (list) {
-      if (!list.length) {
-        var none = document.createElement("p");
-        none.className = "pick-head";
-        none.textContent = "Šiai klasei žodžių rinkinių dar nėra";
-        el("wordsPick").appendChild(none);
-      }
-      list.forEach(function (s) {
-        var card = document.createElement("div");
-        card.className = "quiz-card";
-        var h = document.createElement("h3");
-        h.textContent = s.title;
-        var meta = document.createElement("p");
-        meta.className = "skill";
-        meta.textContent = s.topic + " · " + s.n + " žodž.";
-        var play = document.createElement("button");
-        play.className = "btn";
-        play.type = "button";
-        play.textContent = "Poros telefonais";
-        play.addEventListener("click", function () {
-          play.disabled = true;
-          rpc("teacher_word_start", { p_token: token, p_class: wg.cls.id, p_set: s.id })
+    buildWordPick(el("wordsPick"), wg.cls.grade, {
+      fail: wordsFail,
+      actions: function () {
+        return [{ label: "Poros telefonais", go: function (id) {
+          return rpc("teacher_word_start", { p_token: token, p_class: wg.cls.id, p_set: id })
             .then(function () { return rpc("teacher_word_board", { p_token: token, p_class: wg.cls.id }); })
             .then(function (b) {
               useBoard(b);
@@ -3269,29 +3346,17 @@
               renderLiveDot();
               wg.page = 0;
               setWordsMode("intro");
-            })
-            .catch(wordsFail)
-            .then(function () { play.disabled = false; });
-        });
-        var board = document.createElement("button");
-        board.className = "btn quiet";
-        board.type = "button";
-        board.textContent = "Tik lenta";
-        board.addEventListener("click", function () {
-          rpc("teacher_word_set", { p_token: token, p_set: s.id, p_class: wg.cls.id }).then(function (full) {
+            });
+        } }, { label: "Tik lenta", quiet: true, go: function (id) {
+          return rpc("teacher_word_set", { p_token: token, p_set: id, p_class: wg.cls.id }).then(function (full) {
             wg.set = full;
             wg.stats = full.stats;
             wg.step = 0;
             wg.open = {};
             setWordsMode("fade");
-          }).catch(wordsFail);
-        });
-        var row = document.createElement("div");
-        row.className = "quiz-go";
-        row.append(play, board);
-        card.append(h, meta, row);
-        el("wordsPick").appendChild(card);
-      });
+          });
+        } }];
+      }
     }).catch(wordsFail);
   }
 
@@ -3835,38 +3900,17 @@
     dg.board = null;
     dgStopPoll();
     renderDraw();
-    el("drawPick").replaceChildren();
-    rpc("teacher_draw_sets_for", { p_token: token, p_grade: dg.cls.grade }).then(function (list) {
-      if (!list.length) {
-        var none = document.createElement("p");
-        none.className = "pick-head";
-        none.textContent = "Šiai klasei žodžių rinkinių dar nėra";
-        el("drawPick").appendChild(none);
-      }
-      list.forEach(function (s) {
-        var card = document.createElement("div");
-        card.className = "quiz-card";
-        var h = document.createElement("h3");
-        h.textContent = s.title;
-        var meta = document.createElement("p");
-        meta.className = "skill";
-        var young = dg.cls.grade < 9 && s.sentences;   // grades 6-7 draw single words only (232)
-        meta.textContent = s.topic + " · " + (young ? s.sentences : s.n) + " žodž." +
-          (s.sentences && !young ? " · " + s.sentences + " sakinių ir frazių" : "");
-        var row = document.createElement("div");
-        row.className = "quiz-go";
-        // "Pagal lygį": each phone a word, a phrase or a sentence with a classmate, weighted on
-        // the student's quiz results (222); the other two fix the kind
-        (young ? [["mix", "Pradėti"]] :
-         [["mix", "Pagal mokinio lygį"], ["words", "Tik žodžiai"], ["sentences", "Tik sakiniai"]]).forEach(function (m, i) {
-          if (m[0] !== "words" && !s.sentences) return;
-          var b = document.createElement("button");
-          b.className = "btn" + (i ? " quiet" : "");
-          b.type = "button";
-          b.textContent = m[1];
-          b.addEventListener("click", function () {
-            b.disabled = true;
-            rpc("teacher_draw_start", { p_token: token, p_class: dg.cls.id, p_set: s.id, p_mode: m[0] })
+    buildWordPick(el("drawPick"), dg.cls.grade, {
+      draw: true,
+      fail: drawFail,
+      // "Pagal lygį": each phone a word, a phrase or a sentence with a classmate, weighted on
+      // the student's quiz results (222); the other two fix the kind. Grades 6-7 draw single words (232).
+      actions: function (sel) {
+        var young = dg.cls.grade < 9 && sel.draw_items;
+        return (young ? [["mix", "Pradėti"]] : !sel.draw_items ? [["words", "Pradėti"]] :
+          [["mix", "Pagal mokinio lygį"], ["words", "Tik žodžiai"], ["sentences", "Tik sakiniai"]]).map(function (m, i) {
+          return { label: m[1], quiet: i > 0, go: function (id) {
+            return rpc("teacher_draw_start", { p_token: token, p_class: dg.cls.id, p_set: id, p_mode: m[0] })
               .then(function () {
                 dg.cls.live_run = dg.cls.live_game = null;
                 renderLiveDot();
@@ -3874,15 +3918,10 @@
                 dg.board = { phase: "lobby" };
                 return refreshDraw();
               })
-              .then(dgStartPoll)
-              .catch(drawFail)
-              .then(function () { b.disabled = false; });
-          });
-          row.appendChild(b);
+              .then(dgStartPoll);
+          } };
         });
-        card.append(h, meta, row);
-        el("drawPick").appendChild(card);
-      });
+      }
     }).catch(drawFail);
   }
 
@@ -4691,46 +4730,21 @@
     fgStop();
     stopScene();
     renderFlash();
-    el("flashPick").replaceChildren();
-    rpc("teacher_word_sets_for", { p_token: token, p_grade: fg.cls.grade }).then(function (list) {
-      if (!fg) return;
-      if (!list.length) {
-        var none = document.createElement("p");
-        none.className = "pick-head";
-        none.textContent = "Šiai klasei žodžių dar nėra";
-        el("flashPick").appendChild(none);
-      }
-      list.forEach(function (s) {
-        var card = document.createElement("div");
-        card.className = "quiz-card";
-        var h = document.createElement("h3");
-        h.textContent = s.title;
-        var meta = document.createElement("p");
-        meta.className = "skill";
-        meta.textContent = s.topic + " · " + s.n + " žodž.";
-        var row = document.createElement("div");
-        row.className = "quiz-go";
-        var b = document.createElement("button");
-        b.className = "btn";
-        b.type = "button";
-        b.textContent = "Pradėti";
-        b.addEventListener("click", function () {
-          b.disabled = true;
-          rpc("teacher_flash_start", { p_token: token, p_class: fg.cls.id, p_set: s.id })
+    buildWordPick(el("flashPick"), fg.cls.grade, {
+      fail: flashFail,
+      actions: function () {
+        return [{ label: "Pradėti", go: function (id) {
+          if (!fg) return;
+          return rpc("teacher_flash_start", { p_token: token, p_class: fg.cls.id, p_set: id })
             .then(function () {
               fg.cls.live_run = fg.cls.live_game = null;
               renderLiveDot();
               fg.mode = "game";
               return refreshFlash();
             })
-            .then(fgStart)
-            .catch(flashFail)
-            .then(function () { b.disabled = false; });
-        });
-        row.appendChild(b);
-        card.append(h, meta, row);
-        el("flashPick").appendChild(card);
-      });
+            .then(fgStart);
+        } }];
+      }
     }).catch(flashFail);
   }
 

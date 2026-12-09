@@ -1044,3 +1044,11 @@ svg.drawing { display: block; background: #fff; border: 3px solid var(--frame); 
 .alien-phr p { margin: 0 0 0.5em; font-size: clamp(17px, 1.55vw, 32px); line-height: 1.2; }
 .dmain .alien-phr p { font-size: clamp(15px, 1.15vw, 24px); }
 @media (max-width: 800px) { .alien-phr { grid-template-columns: 1fr; } }
+
+/* word games' picker (268): categories to toggle, a count, the game's buttons */
+.wpick-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+.wpick-label { align-self: center; margin-right: 6px; font-size: 18px; }
+.wpick-go { display: flex; gap: 8px; margin-left: auto; }
+.wpick-cat { font: inherit; color: inherit; background: none; text-align: left; cursor: pointer; }
+.wpick-cat[aria-pressed="true"] { background: var(--blue); color: var(--board); }
+.wpick-cat[aria-pressed="true"] .skill { color: var(--board); opacity: .85; }
