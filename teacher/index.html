@@ -4895,7 +4895,7 @@
   var ALIEN_STEPS = ["lobby", "secret", "r1", "r2", "match", "results"];
   var ALIEN_TITLE = { lobby: "Jungiamės", secret: "Slaptas ateivis", r1: "1 raundas", r2: "2 raundas",
                       match: "Ar jie tinka?", results: "Rezultatai" };
-  var ALIEN_NEXT = { lobby: "Poros!", secret: "1 raundas →", r1: "2 raundas →", r2: "Ar tinka? →", match: "Rezultatai →" };
+  var ALIEN_NEXT = { lobby: "Suporuoti →", secret: "1 raundas →", r1: "2 raundas →", r2: "Ar tinka? →", match: "Rezultatai →" };
   var ag = null;            // { cls, board, mode: pick|game, phrases, moving }
   var agPoll = null;
 
@@ -5141,7 +5141,7 @@
           if (prev.length) {
             var note = document.createElement("p");
             note.className = "alien-score";
-            note.textContent = "1 raundas: " + prev.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
+            note.textContent = "1 raundas, išgirdo teisingai: " + prev.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
             card.appendChild(note);
           }
         }
@@ -5160,7 +5160,7 @@
         if (sc.length) {
           var line = document.createElement("p");
           line.className = "alien-score";
-          line.textContent = "Išgirdo: " + sc.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
+          line.textContent = "Išgirdo teisingai: " + sc.map(function (x) { return (names[x.listener] || "?") + " " + score(x); }).join(" · ");
           card.appendChild(line);
         }
       }
@@ -5212,7 +5212,7 @@
     { title: "Kas tai?", open: openWho, board: "teacher_who_board",
       text: "Aprašo klasės draugą žodžiais, klasė spėja, kas tai." },
     { title: "Draugas ateivis", open: openAlien, board: "teacher_alien_board",
-      text: "Poromis: kiekvienas susikuria slaptą draugą ateivį, draugas klausinėja ir piešia jį telefone. Ekrane – ar išgirdo teisingai ir ar ateiviai tinka vienas kitam." },
+      text: "Poromis. Kiekvienas sukuria slaptą ateivį, porininkas jo klausinėja ir pildo telefone. Ekrane: kiek išgirdo teisingai, ar ateiviai tinka vienas kitam." },
     { title: "Kortelės", open: openFlash, board: "teacher_flash_board",
       text: "Žodžių kortelės telefone. Kas neatsako, to laivelis skęsta ir keliauja į „Miega“." },
     { title: "Raidės (vienam)", open: function () { window.open("../mokinys/raides.html", "_blank"); },

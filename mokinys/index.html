@@ -2355,16 +2355,16 @@
     var al = alien, body = el("aBody"), names = aNames(), out = [];
     var head = el("aHead");
     if (al.phase === "lobby") {
-      head.textContent = "Tuoj gausi porą. Kartok frazes.";
+      head.textContent = "Kartok frazes.";
       out.push(aPhrases([["Спросить", Alien.PHRASES.ask], ["Рассказать", Alien.PHRASES.tell]]));
     } else if (al.role === null || al.role === undefined || !aOthers().length) {
-      head.textContent = "Palauk: ieškome tau poros.";
+      head.textContent = "Ieškome tau poros.";
     } else if (al.phase === "secret") {
       head.textContent = "Palauk kitų.";
     } else if (al.phase === "r1" || al.phase === "r2") {
       // you answer: your alien in sentences, the phone stays with you
       var ask = aOthers().map(function (p) { return p.name; }).join(", ");
-      head.textContent = ask + " klausia tavęs. Atsakyk rusiškai. Telefono neparodyk!";
+      head.textContent = ask + " klausia, tu atsakai. Telefono nerodyk.";
       var me = document.createElement("div");
       me.className = "ame";
       me.appendChild(Alien.svg(al.alien, { size: 150 }));
@@ -2374,7 +2374,7 @@
       me.appendChild(lines);
       out.push(me);
     } else if (al.phase === "match") {
-      head.textContent = "Ar jūsų ateiviai tinka vienas kitam? Pasikalbėkit ir spausk.";
+      head.textContent = "Ar jūsų ateiviai tinka vienas kitam?";
       var row = document.createElement("div");
       row.className = "arow";
       (al.group || []).forEach(function (p) {
@@ -2396,8 +2396,8 @@
     } else if (al.phase === "results") {
       head.textContent = "👀 Žiūrėk į ekraną.";
       (al.scores || []).forEach(function (s) {
-        if (s.listener === al.me) out.push(aPara("Tu išgirdai " + (names[s.speaker] || "?") + ": " + s.score + " / " + al.of, "ascore"));
-        else if (s.speaker === al.me) out.push(aPara((names[s.listener] || "?") + " išgirdo tave: " + s.score + " / " + al.of, "ascore"));
+        if (s.listener === al.me) out.push(aPara("Tu išgirdai teisingai: " + s.score + " / " + al.of, "ascore"));
+        else if (s.speaker === al.me) out.push(aPara((names[s.listener] || "?") + " išgirdo teisingai: " + s.score + " / " + al.of, "ascore"));
       });
     }
     body.replaceChildren.apply(body, out);
@@ -2418,8 +2418,8 @@
   function renderAlienForm() {
     var al = alien, own = al.phase === "secret", a = aLocal.a, g = a.g;
     var names = aNames();
-    el("aHead").textContent = own ? "Sukurk savo draugą ateivį. Niekam nerodyk!" :
-      "Atsako " + (names[al.speaker] || "draugas") + ". Klausk rusiškai ir pildyk, ką išgirsti.";
+    el("aHead").textContent = own ? "Sukurk savo draugą ateivį. Niekam nerodyk." :
+      "Atsako " + (names[al.speaker] || "draugas") + ". Klausk ir pildyk, ką išgirsti.";
     var form = document.createElement("div");
     form.className = "aform";
 
@@ -2506,7 +2506,7 @@
       done.hidden = aLocal.ready;
       done.addEventListener("click", function () {
         var n = Alien.fields(al.short).filter(function (f) { return typeof a[f.k] === "number"; }).length;
-        if (!a.g || !a.name || n < Alien.fields(al.short).length) { alienMsg("Užpildyk viską: друг ar подруга, vardą ir visus laukus."); return; }
+        if (!a.g || !a.name || n < Alien.fields(al.short).length) { alienMsg("Užpildyk visus laukus."); return; }
         aLocal.ready = true;
         el("aMsg").hidden = true;
         Sound.right();
