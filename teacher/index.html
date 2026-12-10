@@ -4741,21 +4741,49 @@
     fgStop();
     stopScene();
     renderFlash();
-    buildWordPick(el("flashPick"), fg.cls.grade, {
+    function start(id) {
+      if (!fg) return;
+      return rpc("teacher_flash_start", { p_token: token, p_class: fg.cls.id, p_set: id })
+        .then(function () {
+          fg.cls.live_run = fg.cls.live_game = null;
+          renderLiveDot();
+          fg.mode = "game";
+          return refreshFlash();
+        })
+        .then(fgStart);
+    }
+    var box = el("flashPick"), grade = fg.cls.grade;
+    buildWordPick(box, grade, {
       fail: flashFail,
-      actions: function () {
-        return [{ label: "Pradėti", go: function (id) {
-          if (!fg) return;
-          return rpc("teacher_flash_start", { p_token: token, p_class: fg.cls.id, p_set: id })
-            .then(function () {
-              fg.cls.live_run = fg.cls.live_game = null;
-              renderLiveDot();
-              fg.mode = "game";
-              return refreshFlash();
-            })
-            .then(fgStart);
-        } }];
-      }
+      actions: function () { return [{ label: "Pradėti", go: start }]; }
+    }).then(function () {
+      // Sentences (270): a quiz's fill-in questions, with its chart where the quiz has one
+      return rpc("teacher_flash_quizzes_for", { p_token: token, p_grade: grade });
+    }).then(function (list) {
+      if (!fg || fg.mode !== "pick" || !list || !list.length) return;
+      var head = document.createElement("p");
+      head.className = "pick-head";
+      head.textContent = "Sakiniai";
+      box.appendChild(head);
+      list.forEach(function (q) {
+        var k = document.createElement("button");
+        k.type = "button";
+        k.className = "quiz-card wpick-cat";
+        var h = document.createElement("h3");
+        h.textContent = q.title;
+        var meta = document.createElement("p");
+        meta.className = "skill";
+        meta.textContent = q.n + " sak." + (q.charts ? " · su lentele" : "");
+        k.append(h, meta);
+        k.addEventListener("click", function () {
+          k.disabled = true;
+          rpc("teacher_flash_quiz_set", { p_token: token, p_quiz: q.id })
+            .then(start)
+            .catch(flashFail)
+            .then(function () { k.disabled = false; });
+        });
+        box.appendChild(k);
+      });
     }).catch(flashFail);
   }
 
