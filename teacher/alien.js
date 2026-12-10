@@ -57,6 +57,10 @@ var Alien = (function () {
            "Согласен (согласна). · Не согласен (не согласна)."]
   };
   var CAN = "Я умею спросить о друге и рассказать о нём в коротком разговоре.";
+  // the words that differ from "Mano draugas" (person.js, 271)
+  var TXT = { title: "Draugas ateivis", pick: "Мой друг – инопланетянин", secret: "Slaptas ateivis",
+              make: "Sukurk savo draugą ateivį. Niekam nerodyk.", match: "Ar jūsų ateiviai tinka vienas kitam?",
+              namePh: "Шмидли, Блоп, Зорг…" };
 
   function fi(a) { return a && a.g === "f" ? 1 : 0; }
   function form(o, g) { return Array.isArray(o) ? o[g] : o; }
@@ -248,6 +252,6 @@ var Alien = (function () {
     return node;
   }
 
-  return { FIELDS: FIELDS, BY: BY, PHRASES: PHRASES, CAN: CAN, fields: fields, label: label, ask: ask,
+  return { FIELDS: FIELDS, BY: BY, PHRASES: PHRASES, CAN: CAN, TXT: TXT, REDRAW: [], fields: fields, label: label, ask: ask,
            nameAsk: nameAsk, lines: lines, svg: svg, cap: cap };
 })();

@@ -473,7 +473,8 @@
 <script src="plants.js?v=202611121200"></script>
 <script src="draw.js?v=202610291300"></script>
 <script src="who.js?v=202612021200"></script>
-<script src="alien.js?v=202612091200"></script>
+<script src="alien.js?v=202612101200"></script>
+<script src="person.js?v=202612101200"></script>
 <script src="boat.js?v=202612031600"></script>
 <script src="sea.js?v=202612031900"></script>
 <script>
@@ -3093,9 +3094,10 @@
     // A question with its own card (the verb's table) shows it beside the sentence;
     // once revealed, the row the answer comes from lights up.
     var card = el("liveCard");
-    card.hidden = !q.card;
-    el("liveQ").classList.toggle("with-card", !!q.card);
-    if (q.card) {
+    card.hidden = !q.card && !q.pic;
+    el("liveQ").classList.toggle("with-card", !!(q.card || q.pic));
+    if (q.pic) card.replaceChildren(Person.svg(q.pic, { size: Math.round(window.innerHeight * (q.pic.only ? 0.3 : 0.55)) }));   // 271
+    else if (q.card) {
       card.innerHTML = q.card;   // authored in a migration
       var rows = card.querySelectorAll("tr");
       if (revealed && q.row !== undefined && rows[q.row]) rows[q.row].classList.add("hit");
@@ -4949,7 +4951,9 @@
   var ALIEN_TITLE = { lobby: "Jungiamės", secret: "Slaptas ateivis", r1: "1 raundas", r2: "2 raundas",
                       match: "Ar jie tinka?", results: "Rezultatai" };
   var ALIEN_NEXT = { lobby: "Suporuoti →", secret: "1 raundas →", r1: "2 raundas →", r2: "Ar tinka? →", match: "Rezultatai →" };
-  var ag = null;            // { cls, board, mode: pick|game, phrases, moving }
+  var ag = null;            // { cls, kind, board, mode: pick|game, phrases, moving }
+  // "Mano draugas" (271) is the same game with a person: kind "person", person.js
+  function AGM() { var k = ag && (ag.board && ag.board.kind || ag.kind); return k === "person" ? Person : Alien; }
   var agPoll = null;
 
   function alienFail(err) {
@@ -4958,12 +4962,12 @@
     el("alienError").hidden = false;
   }
 
-  function openAlien() {
-    ag = { cls: current, mode: "pick", phrases: false };
+  function openAlien(kind) {
+    ag = { cls: current, kind: kind === "person" ? "person" : "alien", mode: "pick", phrases: false };
     el("alienError").hidden = true;
     openFull(el("alienGame"));
     rpc("teacher_alien_board", { p_token: token, p_class: ag.cls.id }).then(function (b) {
-      if (b && b.live) { ag.board = b; ag.mode = "game"; agStart(); renderAlien(); }
+      if (b && b.live && (b.kind || "alien") === ag.kind) { ag.board = b; ag.mode = "game"; agStart(); renderAlien(); }
       else showAlienPick();
     }).catch(alienFail);
   }
@@ -4982,10 +4986,10 @@
     var card = document.createElement("div");
     card.className = "quiz-card";
     var h = document.createElement("h3");
-    h.textContent = "Мой друг – инопланетянин";
+    h.textContent = AGM().TXT.pick;
     var meta = document.createElement("p");
     meta.className = "skill";
-    meta.textContent = Alien.CAN;
+    meta.textContent = AGM().CAN;
     var row = document.createElement("div");
     row.className = "quiz-go";
     var go = document.createElement("button");
@@ -4994,12 +4998,12 @@
     go.textContent = "Pradėti";
     go.addEventListener("click", function () {
       go.disabled = true;
-      rpc("teacher_alien_start", { p_token: token, p_class: ag.cls.id })
+      rpc("teacher_alien_start", { p_token: token, p_class: ag.cls.id, p_kind: ag.kind })
         .then(function () {
           ag.cls.live_run = ag.cls.live_game = null;
           renderLiveDot();
           ag.mode = "game";
-          ag.board = { phase: "lobby" };
+          ag.board = { phase: "lobby", kind: ag.kind };
           return refreshAlien();
         })
         .then(agStart)
@@ -5062,8 +5066,8 @@
   function renderAlien() {
     if (!ag) return;
     var b = ag.board, m = ag.mode, live = b && b.live, phase = m === "game" && b ? b.phase : null;
-    el("alienTitle").textContent = m === "pick" ? "Draugas ateivis · " + ag.cls.grade + " klasė" :
-      "Draugas ateivis" + (phase ? " · " + ALIEN_TITLE[phase] : "");
+    el("alienTitle").textContent = m === "pick" ? AGM().TXT.title + " · " + ag.cls.grade + " klasė" :
+      AGM().TXT.title + (phase ? " · " + (phase === "secret" ? AGM().TXT.secret : ALIEN_TITLE[phase]) : "");
     el("alienPick").hidden = m !== "pick";
     el("alienStage").hidden = m !== "game";
     var on = m === "game" && live;
@@ -5092,7 +5096,7 @@
   function alienPhrases() {
     var box = document.createElement("div");
     box.className = "alien-phr";
-    [["Спросить", Alien.PHRASES.ask], ["Рассказать", Alien.PHRASES.tell], ["Пара", Alien.PHRASES.pair]].forEach(function (c) {
+    [["Спросить", AGM().PHRASES.ask], ["Рассказать", AGM().PHRASES.tell], ["Пара", AGM().PHRASES.pair]].forEach(function (c) {
       var col = document.createElement("section");
       var h = document.createElement("h3");
       h.textContent = c[0];
@@ -5121,7 +5125,7 @@
   function alienFig(a, caption, sub, size) {
     var f = document.createElement("figure");
     f.className = "alien-fig";
-    f.appendChild(Alien.svg(a, { size: size }));
+    f.appendChild(AGM().svg(a, { size: size }));
     var c = document.createElement("figcaption");
     var nm = document.createElement("b");
     nm.textContent = caption;
@@ -5159,7 +5163,7 @@
     if (phase === "results") {
       var can = document.createElement("p");
       can.className = "alien-can";
-      can.textContent = "«" + Alien.CAN + "» 🙂 😐 🙁";
+      can.textContent = "«" + AGM().CAN + "» 🙂 😐 🙁";
       wrap.appendChild(can);
     }
     var grid = document.createElement("div");
@@ -5264,8 +5268,10 @@
       text: "Piešia rusiškai, spėja lietuviškai." },
     { title: "Kas tai?", open: openWho, board: "teacher_who_board",
       text: "Aprašo klasės draugą žodžiais, klasė spėja, kas tai." },
-    { title: "Draugas ateivis", open: openAlien, board: "teacher_alien_board",
+    { title: "Draugas ateivis", open: function () { openAlien("alien"); }, board: "teacher_alien_board", kind: "alien",
       text: "Poromis. Kiekvienas sukuria slaptą ateivį, porininkas jo klausinėja ir pildo telefone. Ekrane: kiek išgirdo teisingai, ar ateiviai tinka vienas kitam." },
+    { title: "Mano draugas", open: function () { openAlien("person"); }, board: "teacher_alien_board", kind: "person",
+      text: "Poromis. Kiekvienas sukuria slaptą draugą: išvaizda, drabužiai, charakteris. Porininkas klausinėja ir pildo telefone, ekrane piešiasi. Pabaigoje: kiek išgirdo teisingai." },
     { title: "Kortelės", open: openFlash, board: "teacher_flash_board",
       text: "Žodžių kortelės telefone. Kas neatsako, to laivelis skęsta ir keliauja į „Miega“." },
     { title: "Raidės (vienam)", open: function () { window.open("../mokinys/raides.html", "_blank"); },
@@ -5296,7 +5302,7 @@
       card.append(h, p, row);
       el("gamesPick").appendChild(card);
       if (g.board) rpc(g.board, Object.assign({ p_token: token, p_class: cls.id }, g.args)).then(function (b) {
-        if (b && b.live) go.textContent = "Vyksta: tęsti";
+        if (b && b.live && (!g.kind || (b.kind || "alien") === g.kind)) go.textContent = "Vyksta: tęsti";
       }).catch(function (err) {
         if (err && err.code === "teacher_denied") { closeFull(el("games")); signOut(); }
       });

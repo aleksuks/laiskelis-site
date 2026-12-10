@@ -430,6 +430,7 @@
   .fcard { width: 100%; min-height: 150px; background: #fff; border: 3px solid var(--frame); border-radius: 18px; padding: 18px 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; text-align: center; color: var(--ink); }
   .fcard.ok { border-color: var(--green); }
   .fcard .fsent { font-size: 24px; font-weight: 700; }
+  .fcard svg.person, .qcard svg.person { display: block; margin: 0 auto; }
   .fcard .fblank { display: inline-block; min-width: 3em; border-bottom: 3px solid var(--ink); color: var(--blue); }
   .fcard.bad { border-color: var(--red); animation: fflip 0.25s ease-out; }
   .frescue { display: none; background: #e3f1fb; border: 3px solid #f07c1e; border-radius: 18px; padding: 10px 14px; text-align: center; }
@@ -638,7 +639,8 @@
 <script src="../teacher/plants.js?v=202611111900"></script>
 <script src="../teacher/draw.js?v=202610291300"></script>
 <script src="../teacher/who.js?v=202612021200"></script>
-<script src="../teacher/alien.js?v=202612091200"></script>
+<script src="../teacher/alien.js?v=202612101200"></script>
+<script src="../teacher/person.js?v=202612101200"></script>
 <script src="../teacher/boat.js?v=202612031400"></script>
 <script>
 (function () {
@@ -1049,8 +1051,9 @@
     if (!run.practice) el("moodBtn").replaceChildren(moodFace(run.mood));
     el("verdict").hidden = true;
     el("qError").hidden = true;
-    el("qCard").hidden = !q.card;
+    el("qCard").hidden = !q.card && !q.pic;
     if (q.card) el("qCard").innerHTML = q.card;   // authored in a migration, never by a student
+    else if (q.pic) el("qCard").replaceChildren(Person.svg(q.pic, { size: q.pic.only ? 110 : 190 }));   // 271
     renderPrompt(q);
 
     var tiles = el("tiles");
@@ -2295,6 +2298,8 @@
   // the pair side by side and ✅ / ❌; results: your scores. What is being
   // edited is the phone's own until the phase changes; the poll brings the rest.
   var alien = null;
+  // the game's figure: the alien (265) or a person with clothes (271)
+  function AL() { return alien && alien.kind === "person" ? Person : Alien; }
   var aLocal = { key: "", a: {}, ready: false, dirty: false, saving: false, timer: null, vote: null };
 
   function aNames() {
@@ -2324,7 +2329,7 @@
       el("aMsg").hidden = true;
     }
     if (al.phase !== "match" || Date.now() - (aLocal.votedAt || 0) > 3000) aLocal.vote = al.vote;
-    el("aStep").textContent = { lobby: "Draugas ateivis", secret: "Slaptas ateivis", r1: "1 raundas", r2: "2 raundas",
+    el("aStep").textContent = { lobby: AL().TXT.title, secret: AL().TXT.secret, r1: "1 raundas", r2: "2 raundas",
                                 match: "Ar jie tinka?", results: "Rezultatai" }[al.phase] || "";
     var others = aOthers().map(function (p) { return p.name; });
     el("aPair").textContent = others.length ? "Pora: " + others.join(", ") : "";
@@ -2357,7 +2362,7 @@
   function aCard(a, name, sub) {
     var f = document.createElement("figure");
     f.className = "afig";
-    f.appendChild(Alien.svg(a, { size: 170 }));
+    f.appendChild(AL().svg(a, { size: 170 }));
     var c = document.createElement("figcaption");
     var b = document.createElement("b");
     b.textContent = name;
@@ -2373,7 +2378,7 @@
     var head = el("aHead");
     if (al.phase === "lobby") {
       head.textContent = "Kartok frazes.";
-      out.push(aPhrases([["Спросить", Alien.PHRASES.ask], ["Рассказать", Alien.PHRASES.tell]]));
+      out.push(aPhrases([["Спросить", AL().PHRASES.ask], ["Рассказать", AL().PHRASES.tell]]));
     } else if (al.role === null || al.role === undefined || !aOthers().length) {
       head.textContent = "Ieškome tau poros.";
     } else if (al.phase === "secret") {
@@ -2384,14 +2389,14 @@
       head.textContent = ask + " klausia, tu atsakai. Telefono nerodyk.";
       var me = document.createElement("div");
       me.className = "ame";
-      me.appendChild(Alien.svg(al.alien, { size: 150 }));
+      me.appendChild(AL().svg(al.alien, { size: 150 }));
       var lines = document.createElement("div");
       lines.className = "alines";
-      Alien.lines(al.alien).forEach(function (t) { lines.appendChild(aPara(t)); });
+      AL().lines(al.alien).forEach(function (t) { lines.appendChild(aPara(t)); });
       me.appendChild(lines);
       out.push(me);
     } else if (al.phase === "match") {
-      head.textContent = "Ar jūsų ateiviai tinka vienas kitam?";
+      head.textContent = AL().TXT.match;
       var row = document.createElement("div");
       row.className = "arow";
       (al.group || []).forEach(function (p) {
@@ -2409,7 +2414,7 @@
         votes.appendChild(b);
       });
       out.push(votes);
-      out.push(aPhrases([["Пара", Alien.PHRASES.pair]]));
+      out.push(aPhrases([["Пара", AL().PHRASES.pair]]));
     } else if (al.phase === "results") {
       head.textContent = "👀 Žiūrėk į ekraną.";
       (al.scores || []).forEach(function (s) {
@@ -2435,7 +2440,7 @@
   function renderAlienForm() {
     var al = alien, own = al.phase === "secret", a = aLocal.a, g = a.g;
     var names = aNames();
-    el("aHead").textContent = own ? "Sukurk savo draugą ateivį. Niekam nerodyk." :
+    el("aHead").textContent = own ? AL().TXT.make :
       "Atsako " + (names[al.speaker] || "draugas") + ". Klausk ir pildyk, ką išgirsti.";
     var form = document.createElement("div");
     form.className = "aform";
@@ -2464,12 +2469,12 @@
     var ns = document.createElement("section");
     ns.className = "hgroup";
     var nh = document.createElement("h3");
-    nh.textContent = own ? "Как зовут?" : Alien.nameAsk(g);
+    nh.textContent = own ? "Как зовут?" : AL().nameAsk(g);
     var inp = document.createElement("input");
     inp.type = "text";
     inp.maxLength = 20;
     inp.className = "aname";
-    inp.placeholder = own ? "Шмидли, Блоп, Зорг…" : "";
+    inp.placeholder = own ? AL().TXT.namePh : "";
     inp.autocomplete = "off";
     inp.value = a.name || "";
     inp.addEventListener("input", function () {
@@ -2480,11 +2485,11 @@
     ns.append(nh, inp);
     form.appendChild(ns);
 
-    Alien.fields(al.short).forEach(function (f) {
+    AL().fields(al.short).forEach(function (f) {
       var sec = document.createElement("section");
       sec.className = "hgroup";
       var h = document.createElement("h3");
-      h.textContent = own ? f.t + (f.lt ? " (" + f.lt + ")" : "") : Alien.ask(f, g);
+      h.textContent = own ? f.t + (f.lt ? " (" + f.lt + ")" : "") : AL().ask(f, g, a);
       var tiles = document.createElement("div");
       tiles.className = "htiles atiles";
       f.o.forEach(function (o, i) {
@@ -2493,7 +2498,7 @@
         b.setAttribute("aria-pressed", String(a[f.k] === i));
         var ru = document.createElement("span");
         ru.className = "ru";
-        ru.textContent = Alien.label(f, i, g);
+        ru.textContent = AL().label(f, i, g, a);
         b.appendChild(ru);
         if (f.lto && f.lto[i]) {
           var lt = document.createElement("span");
@@ -2504,6 +2509,8 @@
         b.addEventListener("click", function () {
           if (a[f.k] === i) delete a[f.k]; else a[f.k] = i;
           Sound.pop();
+          // a colour's words follow the item picked (синяя куртка, синие джинсы)
+          if (AL().REDRAW.indexOf(f.k) >= 0) { var y = window.scrollY; renderAlienForm(); window.scrollTo(0, y); saveAlien(); return; }
           tiles.querySelectorAll("button").forEach(function (x, j) { x.setAttribute("aria-pressed", String(a[f.k] === j)); });
           renderAlienPreview();
           saveAlien();
@@ -2522,8 +2529,8 @@
       done.textContent = "Baigiau";
       done.hidden = aLocal.ready;
       done.addEventListener("click", function () {
-        var n = Alien.fields(al.short).filter(function (f) { return typeof a[f.k] === "number"; }).length;
-        if (!a.g || !a.name || n < Alien.fields(al.short).length) { alienMsg("Užpildyk visus laukus."); return; }
+        var n = AL().fields(al.short).filter(function (f) { return typeof a[f.k] === "number"; }).length;
+        if (!a.g || !a.name || n < AL().fields(al.short).length) { alienMsg("Užpildyk visus laukus."); return; }
         aLocal.ready = true;
         el("aMsg").hidden = true;
         Sound.right();
@@ -2546,10 +2553,10 @@
     if (!pv) return;
     var lines = document.createElement("div");
     lines.className = "alines";
-    var ls = Alien.lines(aLocal.a);
+    var ls = AL().lines(aLocal.a);
     if (!ls.length) lines.appendChild(aPara("Pasirink.", "empty"));
     ls.forEach(function (t) { lines.appendChild(aPara(t)); });
-    pv.replaceChildren(Alien.svg(aLocal.a, { size: 150 }), lines);
+    pv.replaceChildren(AL().svg(aLocal.a, { size: 150 }), lines);
   }
 
   // A short wait gathers quick taps into one save; one save in flight.
@@ -2719,6 +2726,11 @@
     blank.textContent = pick ? w.o[w.a] : " ";
     front.append(bits[0], blank, bits[1] || "");
     card.replaceChildren(front);
+    // a picture card (271): the drawing; a bare "___" = the options are whole sentences
+    if (w.pic) {
+      card.insertBefore(Person.svg(w.pic, { size: w.pic.only ? 120 : 210 }), front);
+      if (w.s.trim() === "___") front.hidden = !pick;
+    }
     var chart = el("fChart"), btn = el("fChartBtn");
     btn.hidden = !w.card;
     if (pick && !pick.right) fLocal.chart = true;
@@ -2730,7 +2742,7 @@
       if (pick && w.row !== undefined && rows[w.row]) rows[w.row].classList.add("hit");
     }
     var box = el("fChoices");
-    box.className = "fchoices two";
+    box.className = w.o.some(function (o) { return o.length > 16; }) ? "fchoices" : "fchoices two";
     box.replaceChildren();
     w.o.forEach(function (opt, j) {
       var b = document.createElement("button");
