@@ -200,6 +200,7 @@
   <div class="live-stage">
     <div class="live-rule" id="liveRule" hidden></div>
     <div class="live-q" id="liveQ" hidden>
+      <div class="live-rule live-card" id="liveCard" hidden></div>
       <div class="live-prompt" id="livePrompt"></div>
       <div class="live-tiles" id="liveTiles"></div>
     </div>
@@ -3089,6 +3090,16 @@
     var q = live.quiz.questions[i];
     var right = live.quiz.answer_key[i];
     var revealed = i in live.picks || live.revealed === i;
+    // A question with its own card (the verb's table) shows it beside the sentence;
+    // once revealed, the row the answer comes from lights up.
+    var card = el("liveCard");
+    card.hidden = !q.card;
+    el("liveQ").classList.toggle("with-card", !!q.card);
+    if (q.card) {
+      card.innerHTML = q.card;   // authored in a migration
+      var rows = card.querySelectorAll("tr");
+      if (revealed && q.row !== undefined && rows[q.row]) rows[q.row].classList.add("hit");
+    }
     var box = el("livePrompt");
     box.replaceChildren();
     if (q.kind === "translate") {

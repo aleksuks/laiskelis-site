@@ -90,6 +90,13 @@
   .prompt .kind { font-size: 15px; color: var(--ink-dim); }
   .prompt .blank { display: inline-block; min-width: 3.5em; border-bottom: 3px solid var(--ink); }
   .prompt .verb { color: var(--blue); font-weight: 600; }
+  .qcard { padding: 8px 14px; font-size: 17px; }
+  .qcard .steps { margin-bottom: 4px; }
+  .qcard table { margin: 0; }
+  .qcard td { padding: 3px 6px; }
+  .qcard tr.hit td { background: #fff1b8; }
+  .rule .hint { display: block; white-space: nowrap; color: var(--ink-dim); font-size: 0.8em; font-weight: 400; }
+  .qcard + .prompt { min-height: 0; padding: 14px 16px; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .tile {
     display: flex; align-items: center; gap: 12px;
@@ -489,6 +496,7 @@
   <div id="question" class="screen" hidden>
     <div class="top"><span id="qNum"></span><span class="top-right"><span id="qScore"></span><button class="mood-btn" id="moodBtn" type="button" aria-label="Pakeisti nuotaiką" title="Pakeisti nuotaiką"></button><button class="sound-btn" id="soundBtn" type="button"><img id="soundArt" alt=""></button></span></div>
     <div class="timer" id="timer"><i id="timerBar"></i></div>
+    <div class="rule qcard" id="qCard" hidden></div>
     <div class="prompt" id="prompt"></div>
     <div class="tiles" id="tiles"></div>
     <div id="verdict" class="verdict" hidden></div>
@@ -1036,6 +1044,8 @@
     if (!run.practice) el("moodBtn").replaceChildren(moodFace(run.mood));
     el("verdict").hidden = true;
     el("qError").hidden = true;
+    el("qCard").hidden = !q.card;
+    if (q.card) el("qCard").innerHTML = q.card;   // authored in a migration, never by a student
     renderPrompt(q);
 
     var tiles = el("tiles");
@@ -1107,6 +1117,8 @@
 
       var q = run.content.questions[i];
       if (q.kind !== "translate") el("blank").textContent = q.options[res.correct];
+      var row = q.card && q.row !== undefined && el("qCard").querySelectorAll("tr")[q.row];
+      if (row) row.classList.add("hit");
 
       var v = el("verdict");
       v.className = "verdict " + (res.right ? "ok" : "bad");
