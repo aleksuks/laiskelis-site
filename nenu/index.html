@@ -123,6 +123,9 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 .cue .seed:hover,.cue .seed:focus-visible{transform:rotate(0) scale(1.03)}
 .cue .seed .foot{font-size:12px}
 .cue .row{margin-top:8px;grid-column:1/-1}.cue .row button{min-height:36px;font-size:13px;border-color:rgba(255,255,255,.45)}
+.seedwrap{position:relative}
+.cue .x{position:absolute;top:-12px;right:-12px;width:36px;min-height:36px;padding:0;border-radius:50%;background:var(--blk);color:#fff;border:2px solid #fff;font:700 22px/1 Inter,sans-serif;z-index:1}
+.cue .x:hover{background:#c0392b}
 @media(max-width:800px){.cue{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.cue .seed{transform:none}}
 </style>
@@ -442,14 +445,14 @@ function makeCue(side){
 function renderCue(){
   if(!cue)cue=makeCue();
   const {side,kind,idea,seed,topic}=cue,p=side==='black',why=(p?recs.pr:recs.ans).find(r=>r.cat===kind);
-  const seedHTML=seed?`<button type="button" class="card ${p?'black':'white'} seed" id="seed" aria-label="Use this starter: ${esc(seed)}">${body(seed)}<div class="foot"><span>Tap to use, then make it yours</span><span></span></div></button>`
+  const seedHTML=seed?`<div class="seedwrap"><button type="button" class="card ${p?'black':'white'} seed" id="seed" aria-label="Use this starter: ${esc(seed)}">${body(seed)}<div class="foot"><span>Tap to use, then make it yours</span><span></span></div></button><button type="button" id="cueSkip" class="x" aria-label="Not this one: hide this starter" title="Not this one">×</button></div>`
     :`<div class="card ${p?'black':'white'} seed" style="opacity:.6">No starters left here. Write from the hint.<div class="foot"><span></span><span></span></div></div>`;
   $('#cue').innerHTML=`<div><div class="kick">Next card</div>
     <div class="what">${p?'A prompt':'An answer'} · ${esc(idea[1])}</div>
     <p class="how">${esc(idea[4])} <span style="opacity:.8">Kind: ${esc(kind)}${why?' – '+esc(why.why):''}.</span></p>
     <p class="about">Spin it towards: <b>${esc(topic)}</b></p></div>
     ${seedHTML}
-    <div class="row">${seed?'<button type="button" id="cueSkip">Not this one</button>':''}<button type="button" id="cueNew">Another idea</button><button type="button" id="cueSide">${p?'An answer instead':'A prompt instead'}</button>${used.size?`<button type="button" id="cueBack" style="margin-left:auto">Bring back ${used.size} used starter${used.size===1?'':'s'}</button>`:''}</div>`;
+    <div class="row"><button type="button" id="cueNew">Another idea</button><button type="button" id="cueSide">${p?'An answer instead':'A prompt instead'}</button>${used.size?`<button type="button" id="cueBack" style="margin-left:auto">Bring back ${used.size} used starter${used.size===1?'':'s'}</button>`:''}</div>`;
 }
 $('#cue').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!cue)return;
