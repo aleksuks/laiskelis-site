@@ -426,31 +426,40 @@ function setMode(m){mode=m;$$('.seg button').forEach(b=>b.setAttribute('aria-pre
 // starter. It stays put until a card is added, Another is pressed or the
 // side is switched, so reloads don't reshuffle it.
 let cue=null;
+// Starters used (tapped) or skipped stay away, remembered in this browser.
+const USED='nenu.starters.used';
+let used=new Set();try{used=new Set(JSON.parse(localStorage.getItem(USED)||'[]'))}catch(e){}
+const markUsed=s=>{used.add(s);try{localStorage.setItem(USED,JSON.stringify([...used]))}catch(e){}};
+const fresh=i=>i[5].filter(s=>!used.has(s));
 function makeCue(side){
   const n=counts(),goB=Math.max(0,TARGET.p1-n.p1)+Math.max(0,TARGET.p2-n.p2)+Math.max(0,TARGET.p3-n.p3),goW=Math.max(0,TARGET.w-n.w);
   side=side||(goB*5>=goW?'black':'white');
   const r=(side==='black'?recs.pr:recs.ans),kind=r.length?pickOne(r.slice(0,2)).cat:'';
-  const pool=IDEAS.filter(i=>i[0]===side&&(!kind||i[2]===kind)),idea=pickOne(pool.length?pool:IDEAS.filter(i=>i[0]===side));
-  return{side,kind:kind||idea[2],idea,seed:pickOne(idea[5]),topic:pickOne(TOPICS)};
+  const all=IDEAS.filter(i=>i[0]===side),live=all.filter(i=>fresh(i).length),pool=live.filter(i=>!kind||i[2]===kind);
+  const idea=pickOne(pool.length?pool:live.length?live:all.filter(i=>!kind||i[2]===kind).concat(all).slice(0,1)),f=fresh(idea);
+  return{side,kind:kind||idea[2],idea,seed:f.length?pickOne(f):null,topic:pickOne(TOPICS)};
 }
 function renderCue(){
   if(!cue)cue=makeCue();
   const {side,kind,idea,seed,topic}=cue,p=side==='black',why=(p?recs.pr:recs.ans).find(r=>r.cat===kind);
-  const seedCard=p?{type:'black',pick:Math.max(1,blanks(seed))}:{type:'white',pick:0};
+  const seedHTML=seed?`<button type="button" class="card ${p?'black':'white'} seed" id="seed" aria-label="Use this starter: ${esc(seed)}">${body(seed)}<div class="foot"><span>Tap to use, then make it yours</span><span></span></div></button>`
+    :`<div class="card ${p?'black':'white'} seed" style="opacity:.6">No starters left here. Write from the hint.<div class="foot"><span></span><span></span></div></div>`;
   $('#cue').innerHTML=`<div><div class="kick">Next card</div>
     <div class="what">${p?'A prompt':'An answer'} · ${esc(idea[1])}</div>
     <p class="how">${esc(idea[4])} <span style="opacity:.8">Kind: ${esc(kind)}${why?' – '+esc(why.why):''}.</span></p>
     <p class="about">Spin it towards: <b>${esc(topic)}</b></p></div>
-    <button type="button" class="card ${seedCard.type} seed" id="seed" aria-label="Use this starter: ${esc(seed)}">${body(seed)}<div class="foot"><span>Tap to use, then make it yours</span><span></span></div></button>
-    <div class="row"><button type="button" id="cueNew">Another idea</button><button type="button" id="cueSide">${p?'An answer instead':'A prompt instead'}</button></div>`;
+    ${seedHTML}
+    <div class="row">${seed?'<button type="button" id="cueSkip">Not this one</button>':''}<button type="button" id="cueNew">Another idea</button><button type="button" id="cueSide">${p?'An answer instead':'A prompt instead'}</button>${used.size?`<button type="button" id="cueBack" style="margin-left:auto">Bring back ${used.size} used starter${used.size===1?'':'s'}</button>`:''}</div>`;
 }
 $('#cue').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!cue)return;
   if(b.id==='cueNew'){cue=makeCue(cue.side);renderCue()}
+  else if(b.id==='cueSkip'){markUsed(cue.seed);cue=makeCue(cue.side);renderCue()}
   else if(b.id==='cueSide'){cue=makeCue(cue.side==='black'?'white':'black');renderCue()}
+  else if(b.id==='cueBack'){used=new Set();try{localStorage.removeItem(USED)}catch(e){}cue=makeCue(cue.side);renderCue()}
   else if(b.id==='seed'){
     if(editing)endEdit();
-    const t=$('#txt');t.value=cue.seed;
+    const t=$('#txt');t.value=cue.seed;markUsed(cue.seed);
     selCats=[cue.kind];kindTouched=true;setMode(cue.side);
     t.focus();const m=cue.seed.match(/\[[^\]]*\]/);if(m)t.setSelectionRange(m.index,m.index+m[0].length);else t.setSelectionRange(t.value.length,t.value.length);
   }
