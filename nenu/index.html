@@ -113,6 +113,18 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 .ideas .next li{margin:8px 0}.ideas .next i{opacity:.85}
 .ideas .k{font-size:12px;background:rgba(255,255,255,.16);border-radius:20px;padding:1px 8px;margin-left:4px;white-space:nowrap}
 .try{opacity:.85;font-size:13px}
+.cue{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:14px 28px;align-items:center;background:rgba(0,0,0,.22);border-left:6px solid var(--yel);border-radius:12px;padding:16px 20px;margin:0 0 24px}
+.cue:empty{display:none}
+.cue .kick{font:600 13px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--yel)}
+.cue .what{font:800 clamp(28px,3.6vw,42px)/1.02 'Barlow Condensed',sans-serif;margin:4px 0 6px;text-wrap:balance}
+.cue .how{margin:0;font-size:14px;opacity:.92;max-width:62ch}
+.cue .about{margin:8px 0 0;font-size:15px}.cue .about b{color:var(--yel)}
+.cue .seed{width:100%;min-height:110px;text-align:left;border:0;font:700 18px/1.3 Rubik,sans-serif;padding:14px 14px 34px;transform:rotate(1.5deg)}
+.cue .seed:hover,.cue .seed:focus-visible{transform:rotate(0) scale(1.03)}
+.cue .seed .foot{font-size:12px}
+.cue .row{margin-top:8px;grid-column:1/-1}.cue .row button{min-height:36px;font-size:13px;border-color:rgba(255,255,255,.45)}
+@media(max-width:800px){.cue{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.cue .seed{transform:none}}
 </style>
 </head>
 <body>
@@ -127,6 +139,7 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   <h1>NE NU · Card workshop</h1>
   <p class="sub">Type a card and it sorts itself: a line with <b>___</b> or ending in <b>?</b> becomes a blue prompt card, anything else a white answer card. Paste many lines to add them all at once.</p>
   <div id="banner"></div>
+  <div class="cue" id="cue" aria-live="polite"></div>
   <div class="grid">
     <div>
       <label for="txt">New card</label>
@@ -233,24 +246,28 @@ const CATS=[
 ];
 const ANY='Anything',SPICY='Spicy',SPICY_PCT=15;
 // Card types that work in Cards Against Humanity, as shapes to borrow (never
-// its words): [side, name, kind, CAH example, how to make it ours]. "Write
-// next" names the ones that match a recommended kind.
+// its words): [side, name, kind, CAH example, how to make it ours, starters].
+// "Write next" names the ones that match a recommended kind. Starters are
+// idea feed for the "Next card" cue: never saved unless the writer adds them,
+// [brackets] mark what to fill in.
 const IDEAS=[
-  ['white','Faded celebrity','Person','“Betty White”','Famous 20–40 years ago: 90s pop stars, retired basketball players, old TV hosts and chefs, former politicians. The bare name only, never a claim; the prompt makes the joke. Tag them “celeb” so they’re easy to review before print.'],
-  ['white','Dramatic abstract idea','Situation','“The inevitable heat death of the universe”','Big feelings and fears that fit any prompt: a father’s disappointment, existential dread. Write lots.'],
-  ['white','Oddly specific everyday thing','Thing','“Vigorous jazz hands”','Lithuanian life only locals get: the bottle-return machine, the supermarket queue, Grandma’s display cabinet, a garden plot in April.'],
-  ['white','Respectable word + embarrassing word','Situation','“Grandpa’s ashes”','A formal adjective or setting stuck to something gross or private: the clash is inside the card.'],
-  ['white','An action as a noun','Doing','“Eating all of the cookies before the bake sale”','-imas / -ymas nouns keep the vardininkas rule for free (crying in the shower).'],
-  ['white','A sad character','Person','“A middle-aged man on roller skates”','A specific type of person caught in an awkward pose.'],
-  ['black','Short open question','Anything','“What’s that smell?”','4–6 words, almost any answer fits. The workhorse: have plenty.'],
-  ['black','Fake headline','Anything','“BREAKING NEWS: ___”','The news bulletin, the Seimas banning ___. A serious institution + a stupid answer.'],
-  ['black','Advert','Thing','“Introducing ___-flavoured…”','Supermarket flyers, TV shopping, a „Made in Lithuania" label.'],
-  ['black','Ritual or family event','Anything','“What did I bring to the family reunion?”','Kūčios, weddings, Joninės, christenings: everyone has scars.'],
-  ['black','Confession','Situation','“I drink to forget ___”','First person: what I hide from my mother, what I’m ashamed of.'],
-  ['black','History or future','Anything','“In 1,000 years ___ will be our currency”','What archaeologists dig up, what textbooks will say about us.'],
-  ['black','Combinator (Pick 2)','Anything','“___ + ___ = ___”','“I never understood ___ until ___.” About 12 of these give old answers new life.'],
-  ['black','Food prompt','Thing','“What’s the next Happy Meal toy?”','Mum’s fridge, the hangover breakfast, a date dinner, the school canteen: homes for food answers.'],
+  ['white','Faded celebrity','Person','“Betty White”','Famous 20–40 years ago: 90s pop stars, retired basketball players, old TV hosts and chefs, former politicians. The bare name only, never a claim; the prompt makes the joke. Tag them “celeb” so they’re easy to review before print.',["[Dainininkė iš 90-ųjų]", "[Krepšininkas, seniai baigęs karjerą]", "[Televizijos laidų vedėjas iš 2000-ųjų]", "[Buvęs politikas, kurį visi pamiršo]"]],
+  ['white','Dramatic abstract idea','Situation','“The inevitable heat death of the universe”','Big feelings and fears that fit any prompt: a father’s disappointment, existential dread. Write lots.',["Tėvo nusivylimas", "Egzistencinis siaubas", "Tylus nusivylimas pirmadienio rytą", "Neišvengiama [kas nors]"]],
+  ['white','Oddly specific everyday thing','Thing','“Vigorous jazz hands”','Lithuanian life only locals get: the bottle-return machine, the supermarket queue, Grandma’s display cabinet, a garden plot in April.',["Taromatas, kuris nepriima butelio", "Močiutės sekcija", "Sodo sklypas balandžio mėnesį", "Eilė prie [kur] kasos"]],
+  ['white','Respectable word + embarrassing word','Situation','“Grandpa’s ashes”','A formal adjective or setting stuck to something gross or private: the clash is inside the card.',["Valstybinės reikšmės [gėdingas dalykas]", "Iškilmingas [kas nors iš vonios]", "Senelio pelenai", "Oficialus [nepadorus dalykas]"]],
+  ['white','An action as a noun','Doing','“Eating all of the cookies before the bake sale”','-imas / -ymas nouns keep the vardininkas rule for free (crying in the shower).',["Verkimas duše", "Slaptas [ko] valgymas naktį", "Šokimas per [kieno] laidotuves", "Bėgimas nuo [ko]"]],
+  ['white','A sad character','Person','“A middle-aged man on roller skates”','A specific type of person caught in an awkward pose.',["Vidutinio amžiaus vyras su elektriniu paspirtuku", "[Profesija], kuris per daug stengiasi", "Kaimynas su [daiktu] rankoje", "Pusbrolis, kuris viską žino"]],
+  ['black','Short open question','Anything','“What’s that smell?”','4–6 words, almost any answer fits. The workhorse: have plenty.',["Kas tas kvapas?", "Kas mano slaptas ginklas?", "Ko močiutė niekada neturi sužinoti?", "Kas laukia [kur]?"]],
+  ['black','Fake headline','Anything','“BREAKING NEWS: ___”','The news bulletin, the Seimas banning ___. A serious institution + a stupid answer.',["SKUBI ŽINIA: ___.", "Naujas Seimo įstatymas: ___.", "Portalo antraštė: „___ šokiravo visą Lietuvą“.", "Orų prognozė: rytoj ___."]],
+  ['black','Advert','Thing','“Introducing ___-flavoured…”','Supermarket flyers, TV shopping, a „Made in Lithuania" label.',["Tik šią savaitę prekybos centre: ___!", "Pagaminta Lietuvoje: ___.", "Naujas skonis: ___!", "TV parduotuvė: ___, ir tai dar ne viskas!"]],
+  ['black','Ritual or family event','Anything','“What did I bring to the family reunion?”','Kūčios, weddings, Joninės, christenings: everyone has scars.',["Kas nutiko per Kūčias?", "Ką teta atnešė į krikštynas?", "Per Jonines visiems įstrigo vienas dalykas: ___.", "Šių metų vestuvių hitas: ___."]],
+  ['black','Confession','Situation','“I drink to forget ___”','First person: what I hide from my mother, what I’m ashamed of.',["Mano didžiausia paslaptis: ___.", "Ko aš niekada nepasakysiu mamai?", "Ko mama neturi rasti mano kambaryje?", "[Kada] slapta galvoju tik apie vieną dalyką: ___."]],
+  ['black','History or future','Anything','“In 1,000 years ___ will be our currency”','What archaeologists dig up, what textbooks will say about us.',["Ką po 1000 metų ras archeologai?", "Istorijos vadovėlis apie mūsų laikus: „Viską sugriovė ___“.", "2077-ieji. Lietuvos valiuta: ___.", "Kas bus [kur] po 50 metų?"]],
+  ['black','Combinator (Pick 2)','Anything','“___ + ___ = ___”','“I never understood ___ until ___.” About 12 of these give old answers new life.',["___ + ___ = ___.", "Pirmiausia ___, paskui ___.", "Niekada nesupratau, kas yra ___, kol nesutikau: ___.", "Mano naujas startuolis: ___, bet ___."]],
+  ['black','Food prompt','Thing','“What’s the next Happy Meal toy?”','Mum’s fridge, the hangover breakfast, a date dinner, the school canteen: homes for food answers.',["Kas guli mamos šaldytuve jau trečią savaitę?", "Geriausi pusryčiai po vakarėlio: ___.", "Pirmojo pasimatymo vakarienė: ___.", "Mokyklos valgykloje šiandien: ___."]],
 ];
+const TOPICS=['work','family','school','sport','the government','the internet','holidays','dating','money','neighbours','health','the countryside','public transport','old age','the Soviet past','the army','weddings','the gym','phones','pets'];
+const pickOne=a=>a[Math.floor(Math.random()*a.length)];
 const ideasFor=(side,kind)=>IDEAS.filter(i=>i[0]===side&&i[2]===kind).map(i=>i[1]);
 {const list=side=>IDEAS.filter(i=>i[0]===side).map(([,n,k,ex,how])=>`<li><strong>${esc(n)}</strong><span class="k">${esc(k)}</span><br><i>${esc(ex)}</i><br>${esc(how)}</li>`).join('');
  document.getElementById('ideaLists').innerHTML=`<div><b>Answer types</b><ol>${list('white')}</ol></div><div><b>Prompt types</b><ol>${list('black')}</ol></div>`}
@@ -351,6 +368,7 @@ function renderMeters(){
   $('#next').innerHTML=`<div><b>Answers</b>${recs.ans.length?`<ol>${li(recs.ans,'white')}</ol>`:`Every prompt with a kind already lands in ${Math.round(GOOD_CHANCE*100)}%+ of hands. Fill the answer mix below.`}</div>`
     +`<div><b>Prompts</b>${recs.pr.length?`<ol>${li(recs.pr,'black')}</ol>`:'Give a few answers a kind first.'}</div>`;
   if(typeof renderCats==='function')renderCats();
+  renderCue();
   const cc=new Map(),pc=new Map();let pNone=0,pAny=0,sp=0,spP=0;
   cards.forEach(c=>{if(c.status==='cut')return;if(c.type==='white'){const k=catOf(c);cc.set(k,(cc.get(k)||0)+1);if(isSpicy(c))sp++}else{const k=kindTag(c);if(!k)pNone++;else if(k===ANY)pAny++;else pc.set(k,(pc.get(k)||0)+1);if(isSpicy(c))spP++}});
   const bars=(m,total)=>CATS.map(([name,pct])=>{const t=Math.max(1,Math.round(pct*total/100)),k=m.get(name)||0;return`<div><span>${esc(name)}</span><b>${k} / ${t}</b><div class="bar"><i style="width:${Math.min(100,k/t*100)}%"></i></div></div>`}).join('');
@@ -404,6 +422,40 @@ $('#cats').addEventListener('click',e=>{
 });
 function setMode(m){mode=m;$$('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));preview();renderCats()}
 
+// The "Next card" cue: the side further behind its target (answers ~5 for
+// each prompt), the kind Write next recommends, a card type, a topic and one
+// starter. It stays put until a card is added, Another is pressed or the
+// side is switched, so reloads don't reshuffle it.
+let cue=null;
+function makeCue(side){
+  const n=counts(),goB=Math.max(0,TARGET.p1-n.p1)+Math.max(0,TARGET.p2-n.p2)+Math.max(0,TARGET.p3-n.p3),goW=Math.max(0,TARGET.w-n.w);
+  side=side||(goB*5>=goW?'black':'white');
+  const r=(side==='black'?recs.pr:recs.ans),kind=r.length?pickOne(r.slice(0,2)).cat:'';
+  const pool=IDEAS.filter(i=>i[0]===side&&(!kind||i[2]===kind)),idea=pickOne(pool.length?pool:IDEAS.filter(i=>i[0]===side));
+  return{side,kind:kind||idea[2],idea,seed:pickOne(idea[5]),topic:pickOne(TOPICS)};
+}
+function renderCue(){
+  if(!cue)cue=makeCue();
+  const {side,kind,idea,seed,topic}=cue,p=side==='black',why=(p?recs.pr:recs.ans).find(r=>r.cat===kind);
+  const seedCard=p?{type:'black',pick:Math.max(1,blanks(seed))}:{type:'white',pick:0};
+  $('#cue').innerHTML=`<div><div class="kick">Next card</div>
+    <div class="what">${p?'A prompt':'An answer'} · ${esc(idea[1])}</div>
+    <p class="how">${esc(idea[4])} <span style="opacity:.8">Kind: ${esc(kind)}${why?' – '+esc(why.why):''}.</span></p>
+    <p class="about">Spin it towards: <b>${esc(topic)}</b></p></div>
+    <button type="button" class="card ${seedCard.type} seed" id="seed" aria-label="Use this starter: ${esc(seed)}">${body(seed)}<div class="foot"><span>Tap to use, then make it yours</span><span></span></div></button>
+    <div class="row"><button type="button" id="cueNew">Another idea</button><button type="button" id="cueSide">${p?'An answer instead':'A prompt instead'}</button></div>`;
+}
+$('#cue').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!cue)return;
+  if(b.id==='cueNew'){cue=makeCue(cue.side);renderCue()}
+  else if(b.id==='cueSide'){cue=makeCue(cue.side==='black'?'white':'black');renderCue()}
+  else if(b.id==='seed'){
+    if(editing)endEdit();
+    const t=$('#txt');t.value=cue.seed;
+    selCats=[cue.kind];kindTouched=true;setMode(cue.side);
+    t.focus();const m=cue.seed.match(/\[[^\]]*\]/);if(m)t.setSelectionRange(m.index,m.index+m[0].length);else t.setSelectionRange(t.value.length,t.value.length);
+  }
+});
 async function addFromInput(){
   if(!store)return;
   const raw=$('#txt').value,cats=selCats,spicy=$('#spicy').checked,tags=$('#tags').value.split(',').map(s=>s.trim().slice(0,40)).filter(Boolean);
@@ -420,6 +472,7 @@ async function addFromInput(){
       const many=lines.length>1;
       await store.putMany(lines.map(l=>{const k=classify(l,many?'auto':mode),g=many&&!kindTouched?suggestKind(l,k.type):'';return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCats(tags,g?[g]:cats,k.type,spicy),created:Date.now()}}));
       toast(lines.length>1?`${lines.length} cards added`:'Card added');
+      cue=null;
     }
     // a forced Prompt/Answer is for one card; the next sorts itself again
     $('#txt').value='';resetKind();setMode('auto');
