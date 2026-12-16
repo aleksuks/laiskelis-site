@@ -483,7 +483,7 @@ async function addFromInput(){
       const many=lines.length>1;
       await store.putMany(lines.map(l=>{const k=classify(l,many?'auto':mode),g=many&&!kindTouched?suggestKind(l,k.type):'';return{id:uid(),text:l.slice(0,500),...k,status:'draft',tags:withCats(tags,g?[g]:cats,k.type,spicy),created:Date.now()}}));
       toast(lines.length>1?`${lines.length} cards added`:'Card added');
-      cue=null;
+      cue=null;renderCue();
     }
     // a forced Prompt/Answer is for one card; the next sorts itself again
     $('#txt').value='';resetKind();setMode('auto');
