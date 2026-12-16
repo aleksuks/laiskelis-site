@@ -62,7 +62,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #dealInfo{opacity:.85;font-size:14px}
 .deal mark{background:var(--wht);color:var(--bin);border-radius:8px;padding:0 .25em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0 14px}
-.filters{display:grid;grid-template-columns:auto minmax(0,180px) minmax(0,1fr);gap:10px;align-items:center;margin-bottom:20px}
+.filters{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;margin-bottom:20px}
 .tabs{display:inline-flex;gap:6px;flex-wrap:wrap}
 .tabs button{border-color:var(--line)}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .filters select,.filters input{border-color:var(--line)}
@@ -203,7 +203,6 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   <h2 id="deckTitle">The deck</h2>
   <div class="filters">
     <div class="tabs" role="group" aria-label="Type filter"><button data-t="all" aria-pressed="true">All</button><button data-t="black" aria-pressed="false">Prompt</button><button data-t="white" aria-pressed="false">Answer</button></div>
-    <select id="fStatus" aria-label="Demo filter"><option value="active">Every card</option><option value="demo">Demo only</option><option value="nodemo">Not in the demo</option></select>
     <input type="search" id="fSearch" placeholder="Search text or tags" aria-label="Search">
   </div>
   <div class="deck" id="deck"></div>
@@ -281,9 +280,7 @@ const isAny=c=>kindTag(c)===ANY;
 const catsOf=c=>{const k=kindTag(c);return k===ANY?CATS.map(x=>x[0]):k?[k]:[]};
 const catOf=c=>c.type==='black'?kindTag(c):catsOf(c)[0]||'';
 const isSpicy=c=>(c.tags||[]).some(t=>t===SPICY||t==='Sex & body');
-// A card is in the deck until it's deleted (no Draft/Keep any more); the
-// public demo deals the ones tagged "demo".
-const isDemo=c=>(c.tags||[]).includes('demo');
+// A card is in the deck until it's deleted: no Draft/Keep, no demo picking.
 const freeTags=c=>(c.tags||[]).filter(t=>!RESERVED.has(t));
 const withCats=(tags,cats,type,spicy)=>{const t=tags.filter(x=>!RESERVED.has(x)),k=(cats||[]).filter(x=>x!==ANY||type==='black').slice(0,1);return[...k,...(spicy?[SPICY]:[]),...t].slice(0,10)};
 const catOpts=(sel,type)=>'<option value="">Kind…</option>'+CATS.map(([n,,q],i)=>`<option value="${n}"${n===sel?' selected':''}>${i+1}. ${n} – ${esc(q)}</option>`).join('')+(type==='black'?`<option value="${ANY}"${sel===ANY?' selected':''}>${ANY}</option>`:'');
@@ -382,16 +379,16 @@ function renderMeters(){
     +(cc.get('')?`<p class="hint" style="grid-column:1/-1;margin:0">${cc.get('')} answer cards have no kind yet.</p>`:'');
 }
 function renderDeck(){
-  const st=$('#fStatus').value,q=norm($('#fSearch').value);
+  const q=norm($('#fSearch').value);
   const dupes=new Map();cards.forEach(c=>{if(c.status!=='cut'){const k=norm(c.text);dupes.set(k,(dupes.get(k)||0)+1)}});
-  const list=cards.filter(c=>(fType==='all'||c.type===fType)&&c.status!=='cut'&&(st==='active'||(st==='demo')===isDemo(c))&&(!q||norm(c.text).includes(q)||(c.tags||[]).some(t=>norm(t).includes(q))))
+  const list=cards.filter(c=>(fType==='all'||c.type===fType)&&c.status!=='cut'&&(!q||norm(c.text).includes(q)||(c.tags||[]).some(t=>norm(t).includes(q))))
     .sort((a,b)=>(b.created||0)-(a.created||0));
   $('#deckTitle').textContent=`The deck · ${list.length} shown of ${cards.length}`;
   if(!list.length){$('#deck').innerHTML=`<div class="empty-state" style="grid-column:1/-1">${cards.length?'No cards match these filters.':'No cards yet. Write the first one at the top.'}</div>`;return}
   const liveW=cards.filter(c=>c.status!=='cut'&&c.type==='white');
   $('#deck').innerHTML=list.map(c=>{
     const ro=!store;
-    const sb=`<button data-act="demo" data-id="${esc(c.id)}" aria-pressed="${isDemo(c)}" ${ro?'disabled':''}>Demo</button>`;
+    const sb='';
     const tg=(isSpicy(c)?`<span class="tag">${SPICY}</span>`:'')+freeTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes,liveW).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
     const cs=`<select data-cat="${esc(c.id)}" aria-label="Kind" ${ro?'disabled':''}>${catOpts(catOf(c),c.type)}</select>`;
     return `<div class="item ${c.status==='cut'?'cut':''}">${cardHTML(c)}<div class="tags">${tg}</div><div class="acts">${cs}${sb}<button data-act="edit" data-id="${esc(c.id)}" ${ro?'disabled':''}>Edit</button><button class="del" data-act="del" data-id="${esc(c.id)}" ${ro?'disabled':''}>Delete</button></div></div>`;
@@ -660,7 +657,7 @@ $('#deck').addEventListener('change',async e=>{
   try{await store.put({...c,tags:withCats(c.tags||[],s.value?[s.value]:[],c.type,isSpicy(c)),updated:Date.now()})}catch(err){toast(saveError(err));renderDeck()}
   pending.delete(c.id);
 });
-$('#fStatus').onchange=renderDeck;$('#fSearch').addEventListener('input',renderDeck);
+$('#fSearch').addEventListener('input',renderDeck);
 $('#dealBtn').onclick=deal;
 $('#diceTop').onclick=()=>{deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};
 $('#deck').addEventListener('click',async e=>{
@@ -669,7 +666,7 @@ $('#deck').addEventListener('click',async e=>{
   if(a==='edit')return startEdit(c);
   if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure? Delete';setTimeout(()=>{b.dataset.sure='';b.textContent='Delete'},3000);return}}
   pending.add(c.id);
-  try{if(a==='del'){await store.del(c.id);toast('Deleted')}else if(a==='demo'){const on=!isDemo(c);await store.put({...c,tags:on?[...(c.tags||[]),'demo'].slice(0,10):(c.tags||[]).filter(t=>t!=='demo'),updated:Date.now()});toast(`${on?'In':'Out of'} the demo · ${cards.filter(x=>x.status!=='cut'&&isDemo(x)).length} demo cards`)}}catch(err){toast(saveError(err))}
+  try{if(a==='del'){await store.del(c.id);toast('Deleted')}}catch(err){toast(saveError(err))}
   pending.delete(c.id);
 });
 $$('#eMd,#eCsv,#eJson').forEach(b=>b.addEventListener('click',e=>{if(!store){e.stopImmediatePropagation();toast('Not connected yet')}},true));
