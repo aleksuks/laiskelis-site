@@ -174,7 +174,7 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
     <h4>How to write without it going dull</h4>
     <ol class="how">
       <li><b>One type a session.</b> Pick one type below, set 15 minutes, write 20 without judging. A narrow frame makes it easier and the cards more varied.</li>
-      <li><b>Cull the next day.</b> Keep about a third: Keep the good, Cut the rest.</li>
+      <li><b>Cull the next day.</b> Keep about a third and delete the rest.</li>
       <li><b>The 5-prompt test.</b> Read a new answer against 5 random prompts (Test deal, below). Funny with 3 → keep. Funny with only one → an expansion or the bin. Food cards fail this most: park the rest for the brown „maisto atliekos" expansion.</li>
       <li><b>Specific beats random.</b> "Something weird" is dull; Grandma's display cabinet is funny.</li>
       <li><b>Copy the winners.</b> After a game night, see which cards won and write more using the same trick.</li>
@@ -196,14 +196,14 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
   <div class="table"><div id="dealCard" class="card black">Add a few prompt and answer cards, then deal.</div>
   <div class="hand" id="hand"></div></div>
   <div class="row"><button id="dealBtn">Skip this prompt</button><span id="dealInfo"></span>
-  <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-left:auto"><input type="checkbox" id="incD" checked> Include drafts, not only kept cards</label></div>
+  </div>
 </div></section>
 
 <section class="band"><div class="wrap">
   <h2 id="deckTitle">The deck</h2>
   <div class="filters">
     <div class="tabs" role="group" aria-label="Type filter"><button data-t="all" aria-pressed="true">All</button><button data-t="black" aria-pressed="false">Prompt</button><button data-t="white" aria-pressed="false">Answer</button></div>
-    <select id="fStatus" aria-label="Status filter"><option value="active">Draft + keep</option><option value="keep">Keep</option><option value="draft">Draft</option><option value="cut">Cut</option><option value="all">Everything</option></select>
+    <select id="fStatus" aria-label="Demo filter"><option value="active">Every card</option><option value="demo">Demo only</option><option value="nodemo">Not in the demo</option></select>
     <input type="search" id="fSearch" placeholder="Search text or tags" aria-label="Search">
   </div>
   <div class="deck" id="deck"></div>
@@ -216,8 +216,7 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 
 <section class="band exp"><div class="wrap">
   <h2>Export and backup</h2>
-  <p style="margin:0 0 6px;color:var(--mute)">Cut cards are never exported. Markdown is sorted into Prompt Pick 1/2/3 and Answer; CSV has one row per card for a printer or a layout tool.</p>
-  <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="expD" checked> Include drafts</label>
+  <p style="margin:0 0 6px;color:var(--mute)">Markdown is sorted into Prompt Pick 1/2/3 and Answer; CSV has one row per card for a printer or a layout tool.</p>
   <div class="row">
     <button id="eMd">Markdown</button><button id="eCsv">CSV</button><button id="eJson">JSON backup</button>
     <label class="filebtn" style="margin:0"><input type="file" id="imp" accept=".json,.csv,.txt,.md" style="position:absolute;opacity:0;width:1px;height:1px"><span role="button" tabindex="0" id="impBtn" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:12px;cursor:pointer">Import file</span></label>
@@ -282,6 +281,9 @@ const isAny=c=>kindTag(c)===ANY;
 const catsOf=c=>{const k=kindTag(c);return k===ANY?CATS.map(x=>x[0]):k?[k]:[]};
 const catOf=c=>c.type==='black'?kindTag(c):catsOf(c)[0]||'';
 const isSpicy=c=>(c.tags||[]).some(t=>t===SPICY||t==='Sex & body');
+// A card is in the deck until it's deleted (no Draft/Keep any more); the
+// public demo deals the ones tagged "demo".
+const isDemo=c=>(c.tags||[]).includes('demo');
 const freeTags=c=>(c.tags||[]).filter(t=>!RESERVED.has(t));
 const withCats=(tags,cats,type,spicy)=>{const t=tags.filter(x=>!RESERVED.has(x)),k=(cats||[]).filter(x=>x!==ANY||type==='black').slice(0,1);return[...k,...(spicy?[SPICY]:[]),...t].slice(0,10)};
 const catOpts=(sel,type)=>'<option value="">Kind…</option>'+CATS.map(([n,,q],i)=>`<option value="${n}"${n===sel?' selected':''}>${i+1}. ${n} – ${esc(q)}</option>`).join('')+(type==='black'?`<option value="${ANY}"${sel===ANY?' selected':''}>${ANY}</option>`:'');
@@ -382,14 +384,14 @@ function renderMeters(){
 function renderDeck(){
   const st=$('#fStatus').value,q=norm($('#fSearch').value);
   const dupes=new Map();cards.forEach(c=>{if(c.status!=='cut'){const k=norm(c.text);dupes.set(k,(dupes.get(k)||0)+1)}});
-  const list=cards.filter(c=>(fType==='all'||c.type===fType)&&(st==='all'||(st==='active'?c.status!=='cut':c.status===st))&&(!q||norm(c.text).includes(q)||(c.tags||[]).some(t=>norm(t).includes(q))))
+  const list=cards.filter(c=>(fType==='all'||c.type===fType)&&c.status!=='cut'&&(st==='active'||(st==='demo')===isDemo(c))&&(!q||norm(c.text).includes(q)||(c.tags||[]).some(t=>norm(t).includes(q))))
     .sort((a,b)=>(b.created||0)-(a.created||0));
   $('#deckTitle').textContent=`The deck · ${list.length} shown of ${cards.length}`;
   if(!list.length){$('#deck').innerHTML=`<div class="empty-state" style="grid-column:1/-1">${cards.length?'No cards match these filters.':'No cards yet. Write the first one at the top.'}</div>`;return}
   const liveW=cards.filter(c=>c.status!=='cut'&&c.type==='white');
   $('#deck').innerHTML=list.map(c=>{
     const ro=!store;
-    const sb=['keep','draft','cut'].map(s=>`<button data-act="${s}" data-id="${esc(c.id)}" aria-pressed="${c.status===s}" ${ro?'disabled':''}>${s[0].toUpperCase()+s.slice(1)}</button>`).join('');
+    const sb=`<button data-act="demo" data-id="${esc(c.id)}" aria-pressed="${isDemo(c)}" ${ro?'disabled':''}>Demo</button>`;
     const tg=(isSpicy(c)?`<span class="tag">${SPICY}</span>`:'')+freeTags(c).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+lint(c,dupes,liveW).map(w=>`<span class="tag warn">${esc(w)}</span>`).join('');
     const cs=`<select data-cat="${esc(c.id)}" aria-label="Kind" ${ro?'disabled':''}>${catOpts(catOf(c),c.type)}</select>`;
     return `<div class="item ${c.status==='cut'?'cut':''}">${cardHTML(c)}<div class="tags">${tg}</div><div class="acts">${cs}${sb}<button data-act="edit" data-id="${esc(c.id)}" ${ro?'disabled':''}>Edit</button><button class="del" data-act="del" data-id="${esc(c.id)}" ${ro?'disabled':''}>Delete</button></div></div>`;
@@ -508,7 +510,7 @@ function nextPrompt(bl){
   lastB=bag.pop();return bl.find(c=>c.id===lastB);
 }
 function deal(){
-  const inc=$('#incD').checked,pool=cards.filter(c=>c.status==='keep'||(inc&&c.status==='draft'));
+  const pool=cards.filter(c=>c.status!=='cut');
   const bl=pool.filter(c=>c.type==='black'),wh=pool.filter(c=>c.type==='white'),el=$('#dealCard');
   clearTimeout(deal.t);
   if(!bl.length||!wh.length){el.textContent='Add at least one prompt and one answer card, then deal.';$('#hand').innerHTML='';$('#dealInfo').textContent='';dealt=null;return}
@@ -541,7 +543,7 @@ const mdOf=pool=>{
 };
 const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
 const csvOf=pool=>'﻿type,pick,text,status,tags\n'+pool.map(c=>[c.type,c.pick,c.text,c.status,(c.tags||[]).join('; ')].map(q).join(',')).join('\n');
-function exportPool(){const inc=$('#expD').checked;return cards.filter(c=>c.status==='keep'||(inc&&c.status==='draft')).sort((a,b)=>(a.created||0)-(b.created||0))}
+function exportPool(){return cards.filter(c=>c.status!=='cut').sort((a,b)=>(a.created||0)-(b.created||0))}
 function offer(filename,data){
   const o=$('#out');o.hidden=false;o.value=data;$('#copy').hidden=false;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();
@@ -660,14 +662,14 @@ $('#deck').addEventListener('change',async e=>{
 });
 $('#fStatus').onchange=renderDeck;$('#fSearch').addEventListener('input',renderDeck);
 $('#dealBtn').onclick=deal;
-$('#diceTop').onclick=()=>{deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};$('#incD').onchange=()=>deal();
+$('#diceTop').onclick=()=>{deal();$('#dealSec').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})};
 $('#deck').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b||!store)return;
   const c=cards.find(x=>x.id===b.dataset.id);if(!c||pending.has(c.id))return;const a=b.dataset.act;
   if(a==='edit')return startEdit(c);
   if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sure? Delete';setTimeout(()=>{b.dataset.sure='';b.textContent='Delete'},3000);return}}
   pending.add(c.id);
-  try{if(a==='del'){await store.del(c.id);toast('Deleted')}else if(c.status!==a)await store.put({...c,status:a,updated:Date.now()})}catch(err){toast(saveError(err))}
+  try{if(a==='del'){await store.del(c.id);toast('Deleted')}else if(a==='demo'){const on=!isDemo(c);await store.put({...c,tags:on?[...(c.tags||[]),'demo'].slice(0,10):(c.tags||[]).filter(t=>t!=='demo'),updated:Date.now()});toast(`${on?'In':'Out of'} the demo · ${cards.filter(x=>x.status!=='cut'&&isDemo(x)).length} demo cards`)}}catch(err){toast(saveError(err))}
   pending.delete(c.id);
 });
 $$('#eMd,#eCsv,#eJson').forEach(b=>b.addEventListener('click',e=>{if(!store){e.stopImmediatePropagation();toast('Not connected yet')}},true));
