@@ -40,6 +40,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .card .foot .logo{font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.04em;opacity:1}
 .card .blank{display:inline-block;width:4.2em;border-bottom:3px solid currentColor;margin:0 .1em;transform:translateY(-.2em)}
 .card .foot{position:absolute;left:18px;right:18px;bottom:12px;display:flex;justify-content:space-between;font:600 12px Inter,sans-serif;opacity:.7}
+.card .foot.lk{flex-direction:column;gap:5px;font-size:10px;line-height:1.2;opacity:.9}
+.card .foot.lk>span{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.card .foot.lk img{width:18px;height:18px;border-radius:4px;flex:none}.card .foot.lk img.store{width:auto;border-radius:0}
+.card.lkc{padding-bottom:70px}.card .foot.lk b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hand .card.lkc{padding-bottom:64px}.hand .card .foot.lk{font-size:8.5px;gap:3px}.hand .card .foot.lk img{width:auto;height:14px}.hand .card .foot.lk img:not(.store){width:14px}
 .big{min-height:300px;font-size:clamp(22px,2.6vw,30px);transform:rotate(-1.5deg)}
 .big.empty{opacity:.55}
 .meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:28px}
@@ -218,7 +223,7 @@ h2{font:800 clamp(26px,3.2vw,36px)/1.05 'Barlow Condensed',sans-serif;margin:0 0
 
 <section class="band exp"><div class="wrap">
   <h2>Export and backup</h2>
-  <p style="margin:0 0 6px;color:var(--mute)">Markdown is sorted into Prompt Pick 1/2/3 and Answer; CSV has one row per card for a printer or a layout tool.</p>
+  <p style="margin:0 0 6px;color:var(--mute)">Cards from Laiškelis letters are never exported. Markdown is sorted into Prompt Pick 1/2/3 and Answer; CSV has one row per card for a printer or a layout tool.</p>
   <div class="row">
     <button id="eMd">Markdown</button><button id="eCsv">CSV</button><button id="eJson">JSON backup</button>
     <label class="filebtn" style="margin:0"><input type="file" id="imp" accept=".json,.csv,.txt,.md" style="position:absolute;opacity:0;width:1px;height:1px"><span role="button" tabindex="0" id="impBtn" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:12px;cursor:pointer">Import file</span></label>
@@ -340,7 +345,12 @@ function classify(text,m=mode){
   return{type:'black',pick:Math.min(3,Math.max(1,b))};
 }
 function body(t){return esc(t).replace(/_{2,}/g,'<span class="blank"></span>')}
+// Cards kept from Laiškelis letters: tagged Laiškelis (+ @nickname), signed
+// on the card, kept out of the game (ne-nu 010) and out of the print export.
+const LK='Laiškelis',isLk=c=>(c.tags||[]).includes(LK),lkName=c=>(c.tags||[]).find(t=>t.startsWith('@'))||'';
+const lkFoot=name=>`<span class="foot lk"><span style="justify-content:flex-start"><img src="../icon.png" alt="">Iš „Laiškelio“ – anoniminiai prisipažinimai</span><span><b>${esc(name)}</b><img class="store" src="../app-store-lt.svg" alt="App Store"></span></span>`;
 function cardHTML(c){
+  if(isLk(c))return `<div class="card ${c.type} lkc">${body(c.text)}${lkFoot(lkName(c))}</div>`;
   const foot=c.type==='black'?`<span class="logo">NE NU</span><span>Pick ${c.pick}${c.pick===3?' · Draw 2':''}</span>`:'<span class="logo">NE NU</span><span></span>';
   return `<div class="card ${c.type}">${body(c.text)}<div class="foot">${foot}</div></div>`;
 }
@@ -531,7 +541,7 @@ function deal(){
 function drawDeal(done){
   const {b,hand,picks}=dealt;
   $('#dealCard').innerHTML=fill(b,picks.map(i=>clean(hand[i].text)));
-  $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}<span class="foot"><span class="logo">NE NU</span><span></span></span></button>`).join('');
+  $('#hand').innerHTML=hand.map((c,i)=>`<button class="card white${isLk(c)?' lkc':''}" data-i="${i}" ${picks.includes(i)||done?'disabled':''}>${esc(c.text)}${isLk(c)?lkFoot(lkName(c)):'<span class="foot"><span class="logo">NE NU</span><span></span></span>'}</button>`).join('');
   const exp=kindTag(b);
   $('#dealInfo').textContent=(done?'Next round…':`Choose ${b.pick-picks.length} more`)+' · '+(exp===ANY?'this prompt takes anything':exp
     ?`wants ${exp}: ${dealt.inHand} in this hand, ${dealt.fit} in the deck, ${Math.round(dealt.chance*100)}% of hands have enough`
@@ -552,7 +562,7 @@ const mdOf=pool=>{
 };
 const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
 const csvOf=pool=>'﻿type,pick,text,status,tags\n'+pool.map(c=>[c.type,c.pick,c.text,c.status,(c.tags||[]).join('; ')].map(q).join(',')).join('\n');
-function exportPool(){return cards.filter(c=>c.status!=='cut').sort((a,b)=>(a.created||0)-(b.created||0))}
+function exportPool(){return cards.filter(c=>c.status!=='cut'&&!isLk(c)).sort((a,b)=>(a.created||0)-(b.created||0))}
 function offer(filename,data){
   const o=$('#out');o.hidden=false;o.value=data;$('#copy').hidden=false;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();
@@ -630,13 +640,13 @@ let sugs=[];
 async function loadSug(){
   try{sugs=await rpc('nenu_suggestions_list',{p_token:token})}catch(e){return}
   $('#sugSec').hidden=!sugs.length;$('#sugTitle').textContent=`Suggestions (${sugs.length})`;
-  $('#sug').innerHTML=sugs.map(x=>`<div><div class="card white">${esc(x.text)}<div class="foot"><span>${x.prompt?body(x.prompt):''}</span></div></div><div class="row"><span>Juokinga ${x.funny||0} · Nejuokinga ${x.not_funny||0}</span><button data-sug="add" data-id="${x.id}">Add to deck</button><button data-sug="drop" data-id="${x.id}">Dismiss</button></div></div>`).join('');
+  $('#sug').innerHTML=sugs.map(x=>`<div>${x.letter?`<div class="card white lkc">${esc(x.text)}${lkFoot(x.handle?'@'+x.handle:'')}</div>${x.prompt?`<p style="margin:8px 0 0;font-size:13px;opacity:.8">${body(x.prompt)}</p>`:''}`:`<div class="card white">${esc(x.text)}<div class="foot"><span>${x.prompt?body(x.prompt):''}</span></div></div>`}<div class="row"><span>Juokinga ${x.funny||0} · Nejuokinga ${x.not_funny||0}</span><button data-sug="add" data-id="${x.id}">Add to deck</button><button data-sug="drop" data-id="${x.id}">Dismiss</button></div></div>`).join('');
 }
 $('#sug').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-sug]');if(!b||!store)return;
   const x=sugs.find(y=>String(y.id)===b.dataset.id);if(!x)return;b.disabled=true;
   try{
-    if(b.dataset.sug==='add'){await store.put({id:uid(),text:x.text.slice(0,500),type:'white',pick:0,status:'draft',tags:[],created:Date.now()});toast('Card added')}
+    if(b.dataset.sug==='add'){await store.put({id:uid(),text:x.text.slice(0,500),type:'white',pick:0,status:'draft',tags:x.letter?[LK,...(x.handle?['@'+x.handle]:[])]:[],created:Date.now()});toast('Card added')}
     await rpc('nenu_suggestion_delete',{p_token:token,p_id:x.id});loadSug();
   }catch(err){toast(saveError(err));b.disabled=false}
 });
