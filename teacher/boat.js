@@ -62,7 +62,8 @@ var Boat = (function () {
   }
 
   // The same design as a plane, facing right like the boat.
-  function plane(design) {
+  // gear: false = wheels folded up (flying); the phone strip shows them by CSS (class "gear")
+  function plane(design, gear) {
     var d = norm(design), hull = HULLS[d.h], id = "plane-wing-" + (++seq), wing = SAILS[d.s];
     var s = make("svg", { viewBox: "0 0 120 100", class: "boat plane", "aria-hidden": "true" });
     var fin = "M15 52 L9 22 L22 22 L36 48 Z", near = "M48 60 L76 60 L64 88 L50 88 Z";
@@ -75,8 +76,11 @@ var Boat = (function () {
     make("path", { d: "M18 61 L106 61 L103 65 L22 65 Z", fill: hull[1] }, s);
     make("path", { d: "M86 45 Q96 46 102 53 L87 53 Z", fill: "#bfe3f5" }, s);                       // windscreen
     [50, 62, 74].forEach(function (x) { make("circle", { cx: x, cy: 53, r: 3, fill: hull[2] }, s); });
-    make("line", { x1: 84, y1: 67, x2: 87, y2: 80, stroke: "#3b4650", "stroke-width": 2.5 }, s);   // wheel
-    make("circle", { cx: 87, cy: 82, r: 4.5, fill: "#22272b" }, s);
+    if (gear !== false) {
+      var w = make("g", { class: "gear" }, s);
+      make("line", { x1: 84, y1: 67, x2: 87, y2: 80, stroke: "#3b4650", "stroke-width": 2.5 }, w);   // wheel
+      make("circle", { cx: 87, cy: 82, r: 4.5, fill: "#22272b" }, w);
+    }
     make("path", { d: near, fill: wing }, s);
     if (d.p) {
       var clip = make("clipPath", { id: id }, make("defs", {}, s));
@@ -101,7 +105,7 @@ var Boat = (function () {
     return s;
   }
 
-  function svg(design, skin) { return skin === "plane" ? plane(design) : boat(design); }
+  function svg(design, skin, gear) { return skin === "plane" ? plane(design, gear) : boat(design); }
 
   function sea(design, skin) {
     var d = document.createElement("div");

@@ -26,10 +26,10 @@ var Sea = (function () {
   var CONFETTI = ["#c4313a", "#f2c014", "#1c844b", "#1f4fb5", "#b2367a", "#ff8a3d", "#ffffff"];
 
   var imgs = {};
-  function boatImage(design, skin) {
-    var key = (skin || "") + JSON.stringify(Boat.norm(design));
+  function boatImage(design, skin, gear) {
+    var key = (skin || "") + (gear === false ? "-up" : "") + JSON.stringify(Boat.norm(design));
     if (!imgs[key]) {
-      var svg = Boat.svg(design, skin);
+      var svg = Boat.svg(design, skin, gear);
       svg.setAttribute("width", "240");
       svg.setAttribute("height", "200");
       var im = new Image();
@@ -290,7 +290,8 @@ var Sea = (function () {
     }
 
     function drawBoat(b) {
-      var im = b.img;
+      // planes fold their wheels up in flight and lower them to land (losing height, or the runway)
+      var im = PLANE && !b.done && b.shown < 0.35 ? b.imgUp : b.img;
       if (!im || !im.complete || !im.naturalWidth) return;
       var bw = b.bw, bh = bw * 100 / 120, lv = b.shown;
       var shake = b.lvl > 0 && b.lvl < 1 ? Math.sin(t * 15 + b.ph) * 0.035 * b.lvl : 0;
@@ -708,6 +709,7 @@ var Sea = (function () {
           if (b.look && spotQueue.indexOf(b.id) < 0 && spotQueue.length < 4) spotQueue.push(b.id);   // a new design: a closer look
           b.look = look;
           b.img = boatImage(x.design, opts.skin);
+          b.imgUp = PLANE ? boatImage(x.design, opts.skin, false) : b.img;
         }
         if (x.known > b.known) b.pop = 1;
         if (x.done && !b.done) { b.dockedAt = now; if (!first) pending.push({ id: b.id, at: now }); }

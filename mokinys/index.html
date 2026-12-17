@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="../teacher/style.css?v=202612171200">
+<link rel="stylesheet" href="../teacher/style.css?v=202612171300">
 <link rel="stylesheet" href="../teacher/art.css">
 <style>
   /* The phone side of the whiteboard. Quiz tiles keep the four colours
@@ -641,7 +641,7 @@
 <script src="../teacher/who.js?v=202612021200"></script>
 <script src="../teacher/alien.js?v=202612101200"></script>
 <script src="../teacher/person.js?v=202612101200"></script>
-<script src="../teacher/boat.js?v=202612171200"></script>
+<script src="../teacher/boat.js?v=202612171300"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -2930,6 +2930,7 @@
     var lvl = !sailing ? 0 : fLocal.sunk ? 1 - 0.8 * fLocal.rescue / (flash.rescue_n || 5) :
       Boat.level((Date.now() - fLocal.last) / 1000, flash.idle_s, flash.sink_s);
     Boat.set(fLocal.sea, lvl);
+    fLocal.sea.classList.toggle("landed", !fLocal.deck.length);   // plane skin: wheels down once it has landed
     el("fWarn").textContent = sailing && fLocal.sunk ? "🛟 " + fLocal.rescue + " / " + (flash.rescue_n || 5) :
       fLocal.skin === "plane" ? (lvl >= 1 ? "💤 Nukrito. Atsakyk." : lvl > 0 ? "📉 Leidžiasi žemyn" : "") :
       lvl >= 1 ? "💤 Nuskendo! Atsakyk." : lvl > 0 ? "🌊 Skęsta!" : "";

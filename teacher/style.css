@@ -1017,6 +1017,8 @@ svg.drawing { display: block; background: #fff; border: 3px solid var(--frame); 
 .boat-sea.plane-sky .waves { height: calc(var(--bw) * 0.24); animation: none; }
 .boat-sea.plane-sky .boat .prop { transform-origin: 113px 56px; animation: plane-prop 0.18s linear infinite alternate; }
 .boat-sea.plane-sky.down .boat .prop { animation: none; }
+.boat-sea.plane-sky .boat .gear { opacity: 0; transform: translateY(-9px); transition: opacity 0.4s, transform 0.4s; }
+.boat-sea.plane-sky.wet .boat .gear, .boat-sea.plane-sky.down .boat .gear, .boat-sea.plane-sky.landed .boat .gear { opacity: 1; transform: none; }
 .boat-sea.plane-sky.down::after { content: "z z z"; color: #5f686d; bottom: calc(var(--bw) * 0.7); }
 @keyframes plane-prop { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
 @keyframes boat-bob { 50% { transform: translateY(-3px) rotate(-2.5deg); } }
