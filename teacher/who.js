@@ -180,8 +180,25 @@ var Who = (function () {
     return out;
   }
 
+  // A grade-7 New Year room (280, kind "decor"), in the first person: the student's own.
+  function describeDecor(list, picks) {
+    var by = {}, g = {};
+    (list.words || []).forEach(function (w) { by[w.k] = w; });
+    (picks || []).forEach(function (k) { var w = by[k]; if (w) (g[w.g] = g[w.g] || []).push(w.m); });
+    var out = [];
+    if (g.tree && g.gde) out.push(cap(g.tree[0]) + " стоит " + g.gde[0] + ".");
+    else if (g.tree) out.push("В моей комнате стоит " + g.tree[0] + ".");
+    else if (g.gde) out.push("Ёлка стоит " + g.gde[0] + ".");
+    if (g.na) out.push("На ёлке есть " + joinRu(g.na) + ".");
+    if (g.pod) out.push("Под ёлкой есть " + joinRu(g.pod) + ".");
+    if (g.room) out.push("Ещё в моей комнате есть " + joinRu(g.room) + ".");
+    if (g.zhdu) out.push("На Новый год я жду " + g.zhdu[0] + ".");
+    return out;
+  }
+
   // The description as sentences, in the order of the list's groups.
   function describe(list, gender, picks) {
+    if (list && list.kind === "decor") return describeDecor(list, picks);
     if (list && list.kind === "home") return describeHome(list, picks);
     if (list && list.kind === "hobby") return describeHobby(list, picks);
     if (list && list.kind === "wish") return describeWish(list, picks);
