@@ -4657,7 +4657,7 @@
     var text = document.createElement("div");
     text.className = "who-text";
     var wish = words.kind === "wish";
-    if (wish) {
+    if (wish && hg.open) {
       var to = document.createElement("p");
       to.textContent = (names[c.target] || "?") + ", с Новым годом!";
       text.appendChild(to);
@@ -4671,7 +4671,7 @@
     ans.className = "who-answer";
     if (hg.open && wish) {
       var au = document.createElement("b");
-      au.textContent = names[c.id] || "?";
+      au.textContent = (names[c.id] || "?") + " → " + (names[c.target] || "?");
       ans.appendChild(au);
     } else if (hg.open) {
       var nm = document.createElement("b");
@@ -4685,7 +4685,7 @@
     } else {
       var q = document.createElement("b");
       q.className = "who-q";
-      q.textContent = wish ? "Кто написал?" : "Кто это?";
+      q.textContent = wish ? "Кто кому?" : "Кто это?";
       ans.appendChild(q);
     }
     stage.append(text, icons, ans);

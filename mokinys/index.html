@@ -2140,7 +2140,7 @@
     el("hRound").textContent = w.round ? "Raundas " + w.round : "Kas tai?";
     el("hBuild").hidden = !building;
     el("hWait").hidden = !!building;
-    el("hWaitText").textContent = w.phase === "guess" ? "👀 Žiūrėk į ekraną. " + (w.list && w.list.kind === "wish" ? "Кто написал?" : "Кто это?") :
+    el("hWaitText").textContent = w.phase === "guess" ? "👀 Žiūrėk į ekraną. " + (w.list && w.list.kind === "wish" ? "Кто кому?" : "Кто это?") :
       w.phase === "build" ? "Palauk kito raundo." : "👀 Žiūrėk į ekraną.";
     if (screen !== "who") show("who");
     tickWho();

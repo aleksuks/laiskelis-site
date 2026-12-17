@@ -172,7 +172,9 @@ var Who = (function () {
     (picks || []).forEach(function (k) { var w = by[k]; if (w) (g[w.g] = g[w.g] || []).push(w.m); });
     var out = [];
     if (g.dar) out.push("Дед Мороз подарит тебе " + g.dar[0] + ".");
+    if (g.imet) out.push("У тебя будет " + g.imet[0] + ".");
     if (g.bud) out.push("Ты будешь " + joinRu(g.bud) + ".");
+    if (g.nauch) out.push("Ты научишься " + g.nauch[0] + ".");
     if (g.stan) out.push("Ты станешь " + g.stan[0] + ".");
     if (g.pust) out.push("А ещё пусть " + g.pust[0] + "!");
     return out;
