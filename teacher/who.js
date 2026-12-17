@@ -97,6 +97,23 @@ var Who = (function () {
   // ICONS are constants of this file, never text from the database; "png:<name>"
   // is a painted icon in teacher/art (teacher_home.py in the letters app).
   function icon(key) {
+    // "emo:<emoji>" (277): drawn as SVG text, so it sizes like the other icons
+    if (/^emo:[^<>&]{1,12}$/.test(key || "")) {
+      var ns0 = "http://www.w3.org/2000/svg";
+      var e = document.createElementNS(ns0, "svg");
+      e.setAttribute("viewBox", "0 0 48 48");
+      e.setAttribute("class", "who-ic");
+      e.setAttribute("aria-hidden", "true");
+      var t = document.createElementNS(ns0, "text");
+      t.setAttribute("x", "24");
+      t.setAttribute("y", "26");
+      t.setAttribute("font-size", "36");
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("dominant-baseline", "central");
+      t.textContent = key.slice(4);
+      e.appendChild(t);
+      return e;
+    }
     if (/^png:[a-z0-9-]+$/.test(key || "")) {
       var img = document.createElement("img");
       img.className = "who-ic";
@@ -148,10 +165,24 @@ var Who = (function () {
     return out;
   }
 
+  // A New Year wish for a classmate (277, kind "wish"): «тебе», nothing gendered.
+  function describeWish(list, picks) {
+    var by = {}, g = {};
+    (list.words || []).forEach(function (w) { by[w.k] = w; });
+    (picks || []).forEach(function (k) { var w = by[k]; if (w) (g[w.g] = g[w.g] || []).push(w.m); });
+    var out = [];
+    if (g.dar) out.push("Дед Мороз подарит тебе " + g.dar[0] + ".");
+    if (g.bud) out.push("Ты будешь " + joinRu(g.bud) + ".");
+    if (g.stan) out.push("Ты станешь " + g.stan[0] + ".");
+    if (g.pust) out.push("А ещё пусть " + g.pust[0] + "!");
+    return out;
+  }
+
   // The description as sentences, in the order of the list's groups.
   function describe(list, gender, picks) {
     if (list && list.kind === "home") return describeHome(list, picks);
     if (list && list.kind === "hobby") return describeHobby(list, picks);
+    if (list && list.kind === "wish") return describeWish(list, picks);
     var by = {};
     (list.words || []).forEach(function (w) { by[w.k] = w; });
     var g = {};

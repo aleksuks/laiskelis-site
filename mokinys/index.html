@@ -2132,7 +2132,7 @@
       hLocal.dirty = false;
       el("hMsg").hidden = true;
       var self = w.list && w.list.self;
-      el("hHead").textContent = self ? (w.list.head || "Sukurk savo namus ir kambarį") : "Aprašyk";
+      el("hHead").textContent = w.list && w.list.head || (self ? "Sukurk savo namus ir kambarį" : "Aprašyk");
       el("hName").textContent = self ? "" : w.mine.name || "?";
       el("hName").hidden = !!self;
       renderWhoList();
@@ -2140,7 +2140,7 @@
     el("hRound").textContent = w.round ? "Raundas " + w.round : "Kas tai?";
     el("hBuild").hidden = !building;
     el("hWait").hidden = !!building;
-    el("hWaitText").textContent = w.phase === "guess" ? "👀 Žiūrėk į ekraną. Кто это?" :
+    el("hWaitText").textContent = w.phase === "guess" ? "👀 Žiūrėk į ekraną. " + (w.list && w.list.kind === "wish" ? "Кто написал?" : "Кто это?") :
       w.phase === "build" ? "Palauk kito raundo." : "👀 Žiūrėk į ekraną.";
     if (screen !== "who") show("who");
     tickWho();

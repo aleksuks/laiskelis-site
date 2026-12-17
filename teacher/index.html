@@ -4656,6 +4656,12 @@
     });
     var text = document.createElement("div");
     text.className = "who-text";
+    var wish = words.kind === "wish";
+    if (wish) {
+      var to = document.createElement("p");
+      to.textContent = (names[c.target] || "?") + ", с Новым годом!";
+      text.appendChild(to);
+    }
     Who.describe(words, c.gender, c.picks).forEach(function (line) {
       var p = document.createElement("p");
       p.textContent = line;
@@ -4663,7 +4669,11 @@
     });
     var ans = document.createElement("div");
     ans.className = "who-answer";
-    if (hg.open) {
+    if (hg.open && wish) {
+      var au = document.createElement("b");
+      au.textContent = names[c.id] || "?";
+      ans.appendChild(au);
+    } else if (hg.open) {
       var nm = document.createElement("b");
       nm.textContent = names[c.target] || "?";
       ans.appendChild(nm);
@@ -4675,7 +4685,7 @@
     } else {
       var q = document.createElement("b");
       q.className = "who-q";
-      q.textContent = "Кто это?";
+      q.textContent = wish ? "Кто написал?" : "Кто это?";
       ans.appendChild(q);
     }
     stage.append(text, icons, ans);
