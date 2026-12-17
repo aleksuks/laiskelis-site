@@ -4550,6 +4550,11 @@
     return (hg.board.cards || []).filter(function (c) { return c.picks && c.picks.length >= WHO_MIN_PICKS; });
   }
 
+  // Wishes (277) show who wrote to whom straight away: no guessing step.
+  function whoWish() {
+    return !!(hg && hg.board && hg.board.list && hg.board.list.kind === "wish");
+  }
+
   function whoNext() {
     var b = hg.board;
     if (!b || !b.live) return;
@@ -4557,7 +4562,8 @@
     if (b.phase === "build") return setWhoPhase("guess");
     var n = whoCards().length;
     if (hg.step < n) {
-      if (!hg.open) { hg.open = true; Sound.pop(); }
+      if (whoWish()) { hg.step++; Sound.pop(); }
+      else if (!hg.open) { hg.open = true; Sound.pop(); }
       else { hg.step++; hg.open = false; }
       return renderWho();
     }
@@ -4565,7 +4571,8 @@
   }
 
   function whoBack() {
-    if (hg.open) hg.open = false;
+    if (whoWish()) { if (hg.step > 0) hg.step--; }
+    else if (hg.open) hg.open = false;
     else if (hg.step > 0) { hg.step--; hg.open = true; }
     renderWho();
   }
@@ -4581,10 +4588,10 @@
     el("whoStop").hidden = !live;
     el("whoMore").hidden = !(live && phase === "build");
     var n = phase === "guess" && b.cards ? whoCards().length : 0;
-    el("whoBack").hidden = !(live && phase === "guess" && (hg.step > 0 || hg.open));
+    el("whoBack").hidden = !(live && phase === "guess" && (hg.step > 0 || (hg.open && !whoWish())));
     el("whoNext").hidden = m === "pick" || !live;
     el("whoNext").textContent = phase === "lobby" ? "Kurti!" : phase === "build" ? "Spėti →" :
-      hg.step < n ? (hg.open ? "Toliau →" : "Kas tai?") : "Kitas raundas";
+      hg.step < n ? (hg.open || whoWish() ? "Toliau →" : "Kas tai?") : "Kitas raundas";
     var left = b && b.left_s !== undefined ? Math.max(0, b.left_s) : 0;
     el("whoCount").textContent = m !== "game" || !b ? "" :
       phase === "build" ? "⏱ " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") :
@@ -4657,7 +4664,7 @@
     var text = document.createElement("div");
     text.className = "who-text";
     var wish = words.kind === "wish";
-    if (wish && hg.open) {
+    if (wish) {
       var to = document.createElement("p");
       to.textContent = (names[c.target] || "?") + ", с Новым годом!";
       text.appendChild(to);
@@ -4669,7 +4676,7 @@
     });
     var ans = document.createElement("div");
     ans.className = "who-answer";
-    if (hg.open && wish) {
+    if (wish) {
       var au = document.createElement("b");
       au.textContent = (names[c.id] || "?") + " → " + (names[c.target] || "?");
       ans.appendChild(au);
@@ -4685,7 +4692,7 @@
     } else {
       var q = document.createElement("b");
       q.className = "who-q";
-      q.textContent = wish ? "Кто кому?" : "Кто это?";
+      q.textContent = "Кто это?";
       ans.appendChild(q);
     }
     stage.append(text, icons, ans);
