@@ -389,6 +389,15 @@
   .htiles .who-ic { width: 56px; height: 56px; }
   .htiles .ru { font-weight: 700; font-size: 16px; line-height: 1.15; }
   .htiles .lt { font-size: 13px; color: var(--ink-dim); line-height: 1.15; }
+  /* wish lists (277): Lithuanian only on a flip, from the LT corner; back after a few seconds */
+  .htiles button.flippable { position: relative; padding-top: 14px; }
+  .htiles .hflip { position: absolute; top: 3px; right: 3px; padding: 4px 6px; border-radius: 7px; background: #eef1f5; color: var(--ink-dim); font-size: 11px; font-weight: 700; line-height: 1; }
+  .htiles button.flippable .lt { display: none; }
+  .htiles button.flipped .ru { display: none; }
+  .htiles button.flipped .lt { display: block; font-size: 15px; font-weight: 700; color: var(--ink); }
+  .htiles button.flipped .hflip { background: var(--blue); color: #fff; }
+  .htiles button.turn { animation: hturn .28s ease-out; }
+  @keyframes hturn { from { transform: rotateY(90deg); } to { transform: none; } }
   .hpreview { background: #fff; border: 2px dashed var(--frame); border-radius: 14px; padding: 12px 14px; font-size: 18px; color: var(--blue); font-weight: 700; min-height: 48px; }
   .hpreview p { margin: 0 0 4px; }
   .hpreview .empty { color: var(--ink-dim); font-weight: 400; }
@@ -2112,7 +2121,7 @@
   // save in flight, the newest wins). The picks are the phone's own until
   // the next round; the poll only brings the phase and the clock.
   var who = null;
-  var hLocal = { key: "", gender: null, picks: [], done: false, saving: false, dirty: false, timer: null, tick: null, deadline: 0 };
+  var hLocal = { flips: {}, key: "", gender: null, picks: [], done: false, saving: false, dirty: false, timer: null, tick: null, deadline: 0 };
 
   function hLeft() { return Math.ceil((hLocal.deadline - Date.now()) / 1000); }
 
@@ -2126,6 +2135,7 @@
     if (building && key !== hLocal.key) {
       if (hLocal.key && screen === "who") Sound.pop();
       hLocal.key = key;
+      hLocal.flips = {};
       hLocal.gender = w.mine.gender;
       hLocal.picks = (w.mine.picks || []).slice();
       hLocal.done = w.mine.done;
@@ -2180,6 +2190,14 @@
           lt.className = "lt";
           lt.textContent = w.lt;
           b.appendChild(lt);
+          if (list.kind === "wish") {
+            var fl = document.createElement("span");
+            fl.className = "hflip";
+            fl.textContent = "LT";
+            b.classList.add("flippable");
+            if (hLocal.flips[w.k]) b.classList.add("flipped");
+            b.appendChild(fl);
+          }
         }
         tiles.appendChild(b);
       });
@@ -2213,10 +2231,22 @@
     saveWho();
   });
 
+  // The LT corner turns the tile to its Lithuanian for 2.5 s; it never picks.
+  function hTurn(b, k, on) {
+    if (hLocal.flips[k]) { clearTimeout(hLocal.flips[k]); delete hLocal.flips[k]; }
+    if (on) hLocal.flips[k] = setTimeout(function () { hTurn(b, k, false); }, 2500);
+    var now = el("hList").querySelector('button[data-k="' + k + '"]') || b;
+    now.classList.toggle("flipped", on);
+    now.classList.remove("turn");
+    void now.offsetWidth;
+    now.classList.add("turn");
+  }
+
   el("hList").addEventListener("click", function (e) {
     var b = e.target.closest("button");
     if (!b || b.disabled || !who || !who.list) return;
     var list = who.list, k = b.dataset.k;
+    if (e.target.closest(".hflip")) { hTurn(b, k, !hLocal.flips[k]); return; }
     var w = list.words.filter(function (x) { return x.k === k; })[0];
     var gr = list.groups.filter(function (x) { return x.g === w.g; })[0];
     var i = hLocal.picks.indexOf(k);
