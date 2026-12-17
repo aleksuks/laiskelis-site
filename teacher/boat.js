@@ -2,7 +2,10 @@
    board and the phone. Boat.sea(design) makes the strip; Boat.set(node,
    level) puts the water at `level` (0 = dry and bobbing, 1 = gone under).
    A design is the student's own (teacher_students.boat): sail colour s,
-   sail pattern p, hull h, pennant f; a plain number is just a sail colour. */
+   sail pattern p, hull h, pennant f; a plain number is just a sail colour.
+   Skin "plane" (275): the same design as a small plane (wings and tail = sail
+   colour and pattern, body = hull, pennant on the tail) in a strip of sky;
+   the level is height lost instead of water, 1 = down in the grass. */
 var Boat = (function () {
   var NS = "http://www.w3.org/2000/svg";
   var SAILS = ["#c4313a", "#6a43b5", "#117c87", "#b2367a", "#1f4fb5", "#a35612", "#1c844b", "#22272b"];
@@ -58,13 +61,55 @@ var Boat = (function () {
     return s;
   }
 
-  function sea(design) {
+  // The same design as a plane, facing right like the boat.
+  function plane(design) {
+    var d = norm(design), hull = HULLS[d.h], id = "plane-wing-" + (++seq), wing = SAILS[d.s];
+    var s = make("svg", { viewBox: "0 0 120 100", class: "boat plane", "aria-hidden": "true" });
+    var fin = "M15 52 L9 22 L22 22 L36 48 Z", near = "M48 60 L76 60 L64 88 L50 88 Z";
+    make("path", { d: "M56 46 L74 46 L66 31 L59 31 Z", fill: wing, opacity: 0.7 }, s);          // far wing
+    if (FLAGS[d.f]) make("path", { d: "M12 24 L1 19 L4 25 L1 31 Z", fill: FLAGS[d.f] }, s);
+    make("path", { d: fin, fill: wing }, s);
+    make("ellipse", { cx: 24, cy: 56, rx: 13, ry: 3.2, fill: wing }, s);                           // tailplane
+    make("path", { d: "M10 50 Q20 45 40 44 L92 44 Q109 46 111 56 Q109 67 92 68 L40 68 Q20 67 10 60 Z",
+                   fill: hull[0], stroke: d.h === 3 ? "#aab2b6" : "none", "stroke-width": 1.5 }, s);
+    make("path", { d: "M18 61 L106 61 L103 65 L22 65 Z", fill: hull[1] }, s);
+    make("path", { d: "M86 45 Q96 46 102 53 L87 53 Z", fill: "#bfe3f5" }, s);                       // windscreen
+    [50, 62, 74].forEach(function (x) { make("circle", { cx: x, cy: 53, r: 3, fill: hull[2] }, s); });
+    make("line", { x1: 84, y1: 67, x2: 87, y2: 80, stroke: "#3b4650", "stroke-width": 2.5 }, s);   // wheel
+    make("circle", { cx: 87, cy: 82, r: 4.5, fill: "#22272b" }, s);
+    make("path", { d: near, fill: wing }, s);
+    if (d.p) {
+      var clip = make("clipPath", { id: id }, make("defs", {}, s));
+      make("path", { d: near }, clip);
+      make("path", { d: fin }, clip);
+      var g = make("g", { "clip-path": "url(#" + id + ")", fill: "rgba(255, 253, 246, 0.9)" }, s);
+      if (d.p === 1) [[8, 30], [8, 40], [46, 68], [46, 78]].forEach(function (r) { make("rect", { x: r[0], y: r[1], width: 34, height: 4.5 }, g); });
+      if (d.p === 2) [[18, 32], [24, 42], [16, 44], [55, 66], [66, 64], [60, 76], [56, 84]].forEach(function (c) {
+        make("circle", { cx: c[0], cy: c[1], r: 2.6 }, g);
+      });
+      if (d.p === 3) make("path", { d: "M19 29 L21 35 L27.5 35.2 L22.4 39 L24.2 45.4 L19 41.6 L13.8 45.4 L15.6 39 L10.5 35.2 L17 35 Z" }, g);
+    }
+    make("ellipse", { cx: 113, cy: 56, rx: 2.5, ry: 17, fill: "rgba(70, 78, 86, 0.35)", class: "prop" }, s);
+    make("circle", { cx: 112, cy: 56, r: 3.2, fill: "#3b4650" }, s);
+    return s;
+  }
+
+  function sky() {
+    var s = make("svg", { viewBox: "0 0 240 40", preserveAspectRatio: "none", class: "waves grass", "aria-hidden": "true" });
+    make("path", { d: "M0 20 Q40 12 80 18 T160 16 T240 18 V40 H0 Z", fill: "#8cc56a" }, s);
+    make("path", { d: "M0 28 Q50 22 100 27 T200 25 T240 27 V40 H0 Z", fill: "#5f9e45" }, s);
+    return s;
+  }
+
+  function svg(design, skin) { return skin === "plane" ? plane(design) : boat(design); }
+
+  function sea(design, skin) {
     var d = document.createElement("div");
-    d.className = "boat-sea";
+    d.className = "boat-sea" + (skin === "plane" ? " plane-sky" : "");
     var b = document.createElement("div");
     b.className = "boat-ride";
-    b.appendChild(boat(design));
-    d.append(b, waves());
+    b.appendChild(svg(design, skin));
+    d.append(b, skin === "plane" ? sky() : waves());
     return d;
   }
 
@@ -81,7 +126,7 @@ var Boat = (function () {
   }
 
   return {
-    sea: sea, set: set, level: level, norm: norm, svg: boat,
+    sea: sea, set: set, level: level, norm: norm, svg: svg,
     SAILS: SAILS, PATTERNS: PATTERNS, HULLS: HULLS, FLAGS: FLAGS
   };
 })();

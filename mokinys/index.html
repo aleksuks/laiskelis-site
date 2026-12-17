@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="../teacher/style.css?v=202612091200">
+<link rel="stylesheet" href="../teacher/style.css?v=202612171200">
 <link rel="stylesheet" href="../teacher/art.css">
 <style>
   /* The phone side of the whiteboard. Quiz tiles keep the four colours
@@ -612,7 +612,7 @@
     <div class="waiting" id="fWait"><p class="note" id="fWaitText"></p></div>
     <div class="fdesign" id="fDesign" hidden></div>
     <div class="screen" id="fPlay" hidden>
-      <div class="frescue" id="fRescue"><h2>🛟 Gelbėk laivelį!</h2><div class="fpumps" id="fPumps"></div></div>
+      <div class="frescue" id="fRescue"><h2 id="fRescueHead">🛟 Gelbėk laivelį!</h2><div class="fpumps" id="fPumps"></div></div>
       <p class="fsaved" id="fSaved" hidden>⛵ Išgelbėjai! Plauk toliau.</p>
       <div class="fcard" id="fCard"></div>
       <button class="btn quiet" type="button" id="fChartBtn" hidden></button>
@@ -641,7 +641,7 @@
 <script src="../teacher/who.js?v=202612021200"></script>
 <script src="../teacher/alien.js?v=202612101200"></script>
 <script src="../teacher/person.js?v=202612101200"></script>
-<script src="../teacher/boat.js?v=202612031400"></script>
+<script src="../teacher/boat.js?v=202612171200"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -2622,8 +2622,14 @@
     startGamePoll();
     keepAwake();
     var f = flash;
+    if (fLocal.id === f.id && fLocal.skin !== (f.skin || "boat")) {   // the teacher switched the skin (275)
+      fLocal.skin = f.skin || "boat";
+      drawMyBoat();
+      if (!el("fDesign").hidden) renderDesign();
+    }
     if (fLocal.id !== f.id) {
       fLocal.id = f.id;
+      fLocal.skin = f.skin || "boat";
       fLocal.known = {};
       fLocal.opts = fLocal.pick = fLocal.rKey = null;
       fLocal.sunk = false;
@@ -2662,8 +2668,12 @@
     el("fProgress").textContent = Object.keys(fLocal.known).length + " / " + total;
     el("fPlay").hidden = !sailing || done;
     el("fWait").hidden = sailing && !done;
-    el("fWaitText").textContent = done ? "⚓ Visas korteles žinai! Tavo laivelis uoste." :
-      f.phase === "pause" ? "⏸ Pauzė. Klausyk mokytojo." : "⛵ Pasidaryk savo laivelį. Tuoj plauksim!";
+    var plane = fLocal.skin === "plane";
+    el("fWaitText").textContent = done ? (plane ? "🛬 Visas korteles žinai. Tavo lėktuvas nusileido." : "⚓ Visas korteles žinai! Tavo laivelis uoste.") :
+      f.phase === "pause" ? "⏸ Pauzė. Klausyk mokytojo." :
+      plane ? "✈ Pasidaryk savo lėktuvą. Tuoj skrisim." : "⛵ Pasidaryk savo laivelį. Tuoj plauksim!";
+    el("fRescueHead").textContent = plane ? "🛟 Gelbėk lėktuvą" : "🛟 Gelbėk laivelį!";
+    el("fSaved").textContent = plane ? "✈ Išgelbėjai. Skrisk toliau." : "⛵ Išgelbėjai! Plauk toliau.";
     var designing = !sailing || done;
     el("fBoat").classList.toggle("big", designing);
     if (designing && el("fDesign").hidden) renderDesign();
@@ -2798,7 +2808,7 @@
 
   function drawMyBoat() {
     var lvl = fLocal.sea ? +fLocal.sea.style.getPropertyValue("--sink") || 0 : 0;
-    fLocal.sea = Boat.sea(fLocal.boat);
+    fLocal.sea = Boat.sea(fLocal.boat, fLocal.skin);
     Boat.set(fLocal.sea, Math.sqrt(lvl));
     el("fBoat").replaceChildren(fLocal.sea);
   }
@@ -2814,9 +2824,10 @@
   function renderDesign() {
     var box = el("fDesign");
     box.replaceChildren();
+    var plane = fLocal.skin === "plane";
     DESIGN.forEach(function (row) {
       var key = row[0], wrap = document.createElement("div"), h = document.createElement("h3"), opts = document.createElement("div");
-      h.textContent = row[1];
+      h.textContent = plane ? { s: "Sparnai", p: "Raštas", h: "Lėktuvas", f: "Vėliavėlė" }[key] : row[1];
       opts.className = "fopts";
       row[2].forEach(function (v, i) {
         var b = document.createElement("button");
@@ -2920,6 +2931,7 @@
       Boat.level((Date.now() - fLocal.last) / 1000, flash.idle_s, flash.sink_s);
     Boat.set(fLocal.sea, lvl);
     el("fWarn").textContent = sailing && fLocal.sunk ? "🛟 " + fLocal.rescue + " / " + (flash.rescue_n || 5) :
+      fLocal.skin === "plane" ? (lvl >= 1 ? "💤 Nukrito. Atsakyk." : lvl > 0 ? "📉 Leidžiasi žemyn" : "") :
       lvl >= 1 ? "💤 Nuskendo! Atsakyk." : lvl > 0 ? "🌊 Skęsta!" : "";
     if (lvl > 0 && !fLocal.warned) {
       fLocal.warned = true;

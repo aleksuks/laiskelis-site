@@ -8,7 +8,13 @@
    new or redesigned boat in the lobby). Boats that dock close together are
    celebrated together: zoom on the harbour, the bell, confetti, their names.
 
-   Sea.create(canvas, { cheer: fn }) → { update(state), stop() }
+   Skin "plane" (275): Sea.create(canvas, { skin: "plane" }) draws the same
+   game in the sky: rows of planes at different heights over a field, cloud
+   puffs drifting past instead of waves, an airfield with a control tower on
+   the right. A quiet plane loses height (smoke when it is nearly down) and
+   lands in the grass; one that knows every card lands on the runway.
+
+   Sea.create(canvas, { cheer: fn, skin }) → { update(state), stop() }
    state: { live, sailing, idle, sink, boats: [{ id, name, design, known,
             total, done, sunk, gone, quietAt (Date ms of the last answer) }] } */
 var Sea = (function () {
@@ -20,10 +26,10 @@ var Sea = (function () {
   var CONFETTI = ["#c4313a", "#f2c014", "#1c844b", "#1f4fb5", "#b2367a", "#ff8a3d", "#ffffff"];
 
   var imgs = {};
-  function boatImage(design) {
-    var key = JSON.stringify(Boat.norm(design));
+  function boatImage(design, skin) {
+    var key = (skin || "") + JSON.stringify(Boat.norm(design));
     if (!imgs[key]) {
-      var svg = Boat.svg(design);
+      var svg = Boat.svg(design, skin);
       svg.setAttribute("width", "240");
       svg.setAttribute("height", "200");
       var im = new Image();
@@ -47,6 +53,7 @@ var Sea = (function () {
   function create(canvas, opts) {
     opts = opts || {};
     var ctx = canvas.getContext("2d");
+    var PLANE = opts.skin === "plane";
     var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     var W = 0, H = 0, dpr = 1;
     var boats = {}, order = [], first = true, slots = 0;
@@ -74,16 +81,18 @@ var Sea = (function () {
 
     /* ---------- layout ---------- */
 
-    function horizon() { return H * 0.3; }
+    function horizon() { return PLANE ? H * 0.8 : H * 0.3; }
     function rows() { return clamp(order.length, 1, MAX_ROWS); }
     function rowY(r, R) {
-      var top = horizon() + H * 0.12, bot = H * 0.86;
-      return R === 1 ? H * 0.62 : top + (bot - top) * r / (R - 1);
+      var top = PLANE ? H * 0.2 : horizon() + H * 0.12, bot = PLANE ? H * 0.66 : H * 0.86;
+      return R === 1 ? (PLANE ? H * 0.45 : H * 0.62) : top + (bot - top) * r / (R - 1);
     }
     function rowS(r, R) { return R === 1 ? 1 : 0.6 + 0.4 * r / (R - 1); }
     function baseBW() { return Math.min(W / 10.5, H / 5, 170); }
     // the quay's water edge, leaning out towards the front
-    function quayX(y) { var h = horizon(); return W * (0.9 - 0.065 * (y - h) / (H - h)); }
+    function quayX(y) { if (PLANE) return W * 0.97; var h = horizon(); return W * (0.9 - 0.065 * (y - h) / (H - h)); }
+    // plane skin: where a row's planes touch the ground (the field, nearer rows lower)
+    function groundY(r, R) { return H * 0.84 + H * 0.12 * (R === 1 ? 0.5 : r / (R - 1)); }
 
     function layout() {
       var R = rows(), docked = {};
@@ -100,7 +109,7 @@ var Sea = (function () {
         b.row = row;
         b.s = s;
         b.bw = bw;
-        b.y = y;
+        b.y = PLANE && b.done ? groundY(row, R) : y;
         b.end = end;
         b.tx = b.done ? quayX(y) - bw * (0.6 + 0.92 * b.dockK) : start + (end - start) * p;
       });
@@ -272,6 +281,11 @@ var Sea = (function () {
 
     function boatY(b) {
       var lv = b.shown, bh = b.bw * 100 / 120;
+      if (PLANE) {
+        if (b.done) return b.sy;
+        var g = groundY(b.row, rows());
+        return b.sy + Math.sin(t * 1.7 + b.ph) * 3 * b.s * (1 - lv) + lv * lv * (g - b.sy);
+      }
       return b.sy + Math.sin(t * 1.7 + b.ph) * 2.4 * b.s * (1 - lv) + lv * lv * bh * 0.98;
     }
 
@@ -280,7 +294,8 @@ var Sea = (function () {
       if (!im || !im.complete || !im.naturalWidth) return;
       var bw = b.bw, bh = bw * 100 / 120, lv = b.shown;
       var shake = b.lvl > 0 && b.lvl < 1 ? Math.sin(t * 15 + b.ph) * 0.035 * b.lvl : 0;
-      var tilt = Math.sin(t * 1.3 + b.ph) * 0.035 + shake + lv * lv * 0.45;
+      var tilt = PLANE ? (b.done ? 0 : Math.sin(t * 1.3 + b.ph) * 0.03 * (1 - lv) + shake + lv * (1 - lv) * 1.1 + (lv > 0.97 ? 0.05 : 0))
+        : Math.sin(t * 1.3 + b.ph) * 0.035 + shake + lv * lv * 0.45;
       ctx.save();
       ctx.globalAlpha = b.gone ? 0.5 : 1;
       ctx.translate(b.sx, boatY(b));
@@ -291,6 +306,7 @@ var Sea = (function () {
 
     // what goes on top of a row's own water: the wake, bubbles
     function drawSpray(b) {
+      if (PLANE) return drawTrail(b);
       var s = b.s, y = b.sy + 4 * s;
       if (b.tx - b.sx > 3 && b.shown < 0.3) {
         ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
@@ -314,6 +330,153 @@ var Sea = (function () {
         }
         ctx.globalAlpha = 1;
       }
+    }
+
+    /* ---------- the plane skin ---------- */
+
+    function drawAir() {
+      var h = horizon(), g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#6fb8ea");
+      g.addColorStop(1, "#e3f4fc");
+      ctx.fillStyle = g;
+      ctx.fillRect(-W, -H, W * 3, h + H);
+      var sx = W * 0.1, sy = H * 0.1, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, H * 0.16);
+      sg.addColorStop(0, "rgba(255, 244, 196, 1)");
+      sg.addColorStop(0.3, "rgba(255, 232, 150, 0.9)");
+      sg.addColorStop(1, "rgba(255, 232, 150, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sx, sy, H * 0.16, 0, TAU); ctx.fill();
+      clouds.forEach(function (c, i) {        // far clouds, high and slow
+        puff(((c.x + t * c.v * 0.6) % 1.3 - 0.15) * W, (c.y * 0.6 + 0.05 * (i % 2)) * H, c.s * H * 0.03, "rgba(255, 255, 255, 0.8)");
+      });
+      ctx.strokeStyle = "rgba(60, 70, 80, 0.6)";
+      ctx.lineWidth = 2;
+      gulls.forEach(function (gl) {
+        var x = ((gl.x + t * gl.v) % 1.2 - 0.1) * W, y = (gl.y + 0.5) * H + Math.sin(t + gl.ph) * 8, f = Math.sin(t * 6 + gl.ph) * 4, s = H * 0.01;
+        ctx.beginPath();
+        ctx.moveTo(x - s, y - f * 0.5); ctx.quadraticCurveTo(x - s * 0.5, y - s * 0.6 - f, x, y);
+        ctx.quadraticCurveTo(x + s * 0.5, y - s * 0.6 - f, x + s, y - f * 0.5);
+        ctx.stroke();
+      });
+      // hills on the horizon
+      ctx.fillStyle = "#8fb79a";
+      ctx.beginPath();
+      ctx.moveTo(-W, h);
+      ctx.quadraticCurveTo(W * 0.12, h - H * 0.07, W * 0.3, h - H * 0.01);
+      ctx.quadraticCurveTo(W * 0.45, h - H * 0.06, W * 0.62, h);
+      ctx.lineTo(W * 2, h);
+      ctx.fill();
+    }
+
+    function drawField() {
+      var h = horizon(), g = ctx.createLinearGradient(0, h, 0, H);
+      g.addColorStop(0, "#9fcf72");
+      g.addColorStop(1, "#5c9a3f");
+      ctx.fillStyle = g;
+      ctx.fillRect(-W, h, W * 3, H * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";       // mown stripes, leaning in perspective
+      ctx.lineWidth = H * 0.012;
+      for (var i = -6; i < 18; i++) {
+        var x = W * i / 12;
+        ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + (x - W * 0.4) * 0.6, H); ctx.stroke();
+      }
+      // trees along the far edge
+      for (var k = 0; k < 9; k++) {
+        var tx = W * (0.04 + k * 0.071), ty = h + H * 0.004, r = H * (0.018 + 0.006 * (k % 3));
+        ctx.fillStyle = "#6b4a2b";
+        ctx.fillRect(tx - r * 0.12, ty - r * 0.6, r * 0.24, r * 0.6);
+        ctx.fillStyle = k % 2 ? "#3f7d3a" : "#4c8f45";
+        ctx.beginPath(); ctx.arc(tx, ty - r * 1.2, r, 0, TAU); ctx.fill();
+      }
+    }
+
+    function puff(x, y, s, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, s, 0, TAU); ctx.arc(x + s * 1.1, y - s * 0.5, s * 1.25, 0, TAU);
+      ctx.arc(x + s * 2.3, y, s * 0.95, 0, TAU); ctx.arc(x + s * 1.2, y + s * 0.25, s, 0, TAU);
+      ctx.fill();
+    }
+
+    // a row's cloud puffs drift past in front of its planes (the waves of the sea)
+    function drawCloudRow(r, R) {
+      var s = rowS(r, R), y0 = rowY(r, R) + 10 * s, size = baseBW() * s * 0.16;
+      for (var i = 0; i < 2; i++) {
+        var x = (((i * 0.55 + r * 0.23) + t * 0.012 * (1 + s)) % 1.25 - 0.15) * W;
+        puff(x, y0 + Math.sin(i * 2 + r) * 6 * s, size * (1 + (i % 2) * 0.4), "rgba(255, 255, 255, 0.82)");
+      }
+    }
+
+    // behind a plane: a thin trail while it flies, smoke when it is losing height
+    function drawTrail(b) {
+      var s = b.s, bh = b.bw * 100 / 120, y = boatY(b) - bh * 0.3;
+      if (b.done || b.shown > 0.97) return;
+      if (b.lvl > 0.4) {
+        for (var j = 0; j < 5; j++) {
+          var ph = (t * 0.9 + j / 5) % 1;
+          ctx.globalAlpha = (1 - ph) * 0.7;
+          ctx.fillStyle = "#7d868c";
+          ctx.beginPath();
+          ctx.arc(b.sx - b.bw * (0.45 + ph * 0.6), y - ph * 20 * s, (4 + ph * 9) * s, 0, TAU);
+          ctx.fill();
+        }
+      } else {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+        ctx.lineWidth = 2 * s;
+        for (var i = 0; i < 2; i++) {
+          var d = (t * 1.2 + i / 2) % 1, x = b.sx - b.bw * (0.5 + d * 0.5);
+          ctx.globalAlpha = 1 - d;
+          ctx.beginPath(); ctx.moveTo(x, y + i * 5 * s); ctx.lineTo(x - 22 * s, y + i * 5 * s); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawAirfield(now) {
+      var h = horizon(), x0 = W * 0.6;
+      // the runway: a grey strip across the field towards the right
+      ctx.fillStyle = "#8d9499";
+      ctx.beginPath();
+      ctx.moveTo(x0 + W * 0.06, h + H * 0.02); ctx.lineTo(W * 2, h + H * 0.02); ctx.lineTo(W * 2, H); ctx.lineTo(x0, H);
+      ctx.fill();
+      ctx.strokeStyle = "#f6f3ea";
+      ctx.lineWidth = H * 0.006;
+      ctx.setLineDash([W * 0.025, W * 0.02]);
+      ctx.beginPath(); ctx.moveTo(x0 + W * 0.05, h + H * 0.09); ctx.lineTo(W, h + H * 0.09); ctx.stroke();
+      ctx.setLineDash([]);
+      // hangar
+      var hx = W * 0.8, hy = h + H * 0.015, hw = W * 0.09, hh = H * 0.07;
+      ctx.fillStyle = "#c9cdd0";
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy - hh * 0.6); ctx.quadraticCurveTo(hx + hw / 2, hy - hh * 1.25, hx + hw, hy - hh * 0.6); ctx.lineTo(hx + hw, hy); ctx.fill();
+      ctx.fillStyle = "#5f686d";
+      ctx.fillRect(hx + hw * 0.2, hy - hh * 0.5, hw * 0.6, hh * 0.5);
+      // windsock
+      var wx = W * 0.66, wy = h - H * 0.06;
+      ctx.strokeStyle = "#3b4650"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(wx, h + H * 0.01); ctx.lineTo(wx, wy); ctx.stroke();
+      var flap = Math.sin(t * 4) * H * 0.004;
+      ctx.fillStyle = "#ff8a3d";
+      ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + W * 0.03, wy + H * 0.006 + flap); ctx.lineTo(wx + W * 0.03, wy + H * 0.016 + flap); ctx.lineTo(wx, wy + H * 0.022); ctx.fill();
+      // control tower, its beacon sweeping like the lighthouse (faster and golden at a party)
+      var lx = W * 0.955, lb = h + H * 0.03, lh = H * 0.3, lw = W * 0.028;
+      ctx.fillStyle = "#e9e4d8";
+      ctx.fillRect(lx - lw / 2, lb - lh, lw, lh);
+      ctx.fillStyle = "#c4313a";
+      ctx.fillRect(lx - lw / 2, lb - lh * 0.55, lw, lh * 0.05);
+      var cy = lb - lh, cw = lw * 2;
+      ctx.fillStyle = "#3b4650";
+      ctx.beginPath(); ctx.moveTo(lx - cw * 0.4, cy); ctx.lineTo(lx + cw * 0.4, cy); ctx.lineTo(lx + cw / 2, cy - lw * 0.9); ctx.lineTo(lx - cw / 2, cy - lw * 0.9); ctx.fill();
+      var festive = !!party;
+      ctx.fillStyle = festive && Math.sin(now / 90) > 0 ? "#ffd65a" : "#bfe3f5";
+      ctx.fillRect(lx - cw * 0.42, cy - lw * 0.75, cw * 0.84, lw * 0.5);
+      var ly = cy - lw * 1.1, a = Math.PI + Math.sin(t * (festive ? 3.2 : 0.8)) * 0.9, len = W * 0.5;
+      var bg = ctx.createRadialGradient(lx, ly, 0, lx, ly, len);
+      bg.addColorStop(0, festive ? "rgba(255, 214, 90, 0.55)" : "rgba(255, 246, 200, 0.35)");
+      bg.addColorStop(1, "rgba(255, 246, 200, 0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.arc(lx, ly, len, a - 0.08, a + 0.08); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = festive && Math.sin(now / 90) > 0 ? "#ffd65a" : "#c4313a";
+      ctx.beginPath(); ctx.arc(lx, ly, lw * 0.25, 0, TAU); ctx.fill();
     }
 
     function drawQuay(now) {
@@ -401,8 +564,9 @@ var Sea = (function () {
         var down = b.lvl >= 1 || b.sunk, inParty = party && party.ids.indexOf(b.id) >= 0;
         ctx.globalAlpha = b.gone ? 0.6 : 1;
         if (down) {
-          if (b.sunk && b.rescue) pill(b.sx, b.sy - 30 * s, "🛟 " + b.name + " " + b.rescue + "/" + (b.rescueN || 5), Math.max(12, 17 * s) * k, "#fff", "rgba(240, 124, 30, 0.95)");
-          else pill(b.sx, b.sy - 30 * s, "💤 " + b.name, Math.max(12, 17 * s) * k, "#5f686d", "rgba(230, 234, 236, 0.92)");
+          var py = PLANE ? y - bh * 0.9 : b.sy - 30 * s;
+          if (b.sunk && b.rescue) pill(b.sx, py, "🛟 " + b.name + " " + b.rescue + "/" + (b.rescueN || 5), Math.max(12, 17 * s) * k, "#fff", "rgba(240, 124, 30, 0.95)");
+          else pill(b.sx, py, "💤 " + b.name, Math.max(12, 17 * s) * k, "#5f686d", "rgba(230, 234, 236, 0.92)");
           ctx.globalAlpha = 1;
           return;
         }
@@ -430,7 +594,7 @@ var Sea = (function () {
         ctx.fillStyle = b.done ? "#22272b" : "#ffffff";
         ctx.font = "700 " + Math.round(rr * (String(b.known).length > 1 ? 1.0 : 1.2)) + "px " + FONT;
         ctx.textAlign = "center";
-        ctx.fillText(b.done ? "⚓" : String(b.known), cx, cy + rr * 0.06);
+        ctx.fillText(b.done ? (PLANE ? "✈" : "⚓") : String(b.known), cx, cy + rr * 0.06);
         ctx.globalAlpha = 1;
       });
     }
@@ -469,9 +633,10 @@ var Sea = (function () {
       ctx.lineJoin = "round";
       ctx.lineWidth = size * 0.12;
       ctx.strokeStyle = "#1f4fb5";
-      ctx.strokeText("⚓ Uoste!", 0, 0);
+      var title = PLANE ? "✈ Nusileido!" : "⚓ Uoste!";
+      ctx.strokeText(title, 0, 0);
       ctx.fillStyle = "#ffffff";
-      ctx.fillText("⚓ Uoste!", 0, 0);
+      ctx.fillText(title, 0, 0);
       var names = party.names.slice(0, 6).join(", ") + (party.names.length > 6 ? " ir dar " + (party.names.length - 6) : "");
       var ns = size * (party.names.length > 3 ? 0.42 : 0.55);
       ctx.font = "700 " + ns + "px 'Atkinson Hyperlegible Next', system-ui, sans-serif";
@@ -510,15 +675,14 @@ var Sea = (function () {
       var cx = clamp(cam.x, hw, W - hw), cy = clamp(cam.y, hh, H - hh);
 
       ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cx * cam.z), dpr * (H / 2 - cy * cam.z));
-      drawSky();
-      drawFarSea();
+      if (PLANE) { drawAir(); drawField(); drawAirfield(now); } else { drawSky(); drawFarSea(); }
       for (var r = 0; r < R; r++) {
         var inRow = order.filter(function (b) { return b.row === r; }).sort(function (a, b) { return a.sy - b.sy; });
+        if (PLANE) inRow.forEach(drawSpray);
         inRow.forEach(drawBoat);
-        drawBand(r, R);
-        inRow.forEach(drawSpray);
+        if (PLANE) drawCloudRow(r, R); else { drawBand(r, R); inRow.forEach(drawSpray); }
       }
-      drawQuay(now);
+      if (!PLANE) drawQuay(now);
       drawLabels(now);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawConfetti(dt);
@@ -543,7 +707,7 @@ var Sea = (function () {
         if (b.look !== look) {
           if (b.look && spotQueue.indexOf(b.id) < 0 && spotQueue.length < 4) spotQueue.push(b.id);   // a new design: a closer look
           b.look = look;
-          b.img = boatImage(x.design);
+          b.img = boatImage(x.design, opts.skin);
         }
         if (x.known > b.known) b.pop = 1;
         if (x.done && !b.done) { b.dockedAt = now; if (!first) pending.push({ id: b.id, at: now }); }

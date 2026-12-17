@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Caveat:wght@700&display=swap">
-<link rel="stylesheet" href="style.css?v=202612091200">
+<link rel="stylesheet" href="style.css?v=202612171200">
 <link rel="stylesheet" href="art.css?v=202610151450">
 </head>
 <body>
@@ -312,6 +312,7 @@
   <div class="bar">
     <h2 class="full-title" id="flashTitle"></h2>
     <span class="live-count" id="flashCount"></span>
+    <button class="btn quiet" type="button" id="flashSkin" hidden></button>
     <button class="btn" type="button" id="flashGo" hidden>Plaukiam!</button>
     <button class="btn quiet" type="button" id="flashPause" hidden>Pauzė</button>
     <button class="btn" type="button" id="flashStop" hidden>Baigti</button>
@@ -475,8 +476,8 @@
 <script src="who.js?v=202612021200"></script>
 <script src="alien.js?v=202612101200"></script>
 <script src="person.js?v=202612101200"></script>
-<script src="boat.js?v=202612031600"></script>
-<script src="sea.js?v=202612031900"></script>
+<script src="boat.js?v=202612171200"></script>
+<script src="sea.js?v=202612171200"></script>
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
@@ -4852,14 +4853,17 @@
     el("flashStage").hidden = m !== "game";
     el("flashStop").hidden = !live;
     el("flashGo").hidden = !(live && phase !== "sail");
-    el("flashGo").textContent = phase === "pause" ? "Tęsti" : "Plaukiam!";
+    var plane = b && b.skin === "plane";
+    el("flashGo").textContent = phase === "pause" ? "Tęsti" : plane ? "Skrendam" : "Plaukiam!";
+    el("flashSkin").hidden = !live;
+    el("flashSkin").textContent = plane ? "⛵ Laiveliai" : "✈ Lėktuvai";   // the other skin (275)
     el("flashPause").hidden = !(live && phase === "sail");
     el("flashCount").textContent = m === "game" && b ? "Telefonų: " + flashPresent().length : "";
     if (m !== "game" || !b) return;
 
-    // the stage is built once per game; the sea (teacher/sea.js) runs on its own
-    if (fg.shown !== b.id) {
-      fg.shown = b.id;
+    // the stage is built once per game and skin; the sea (teacher/sea.js) runs on its own
+    if (fg.shown !== b.id + (b.skin || "")) {
+      fg.shown = b.id + (b.skin || "");
       if (fg.scene) fg.scene.stop();
       var main = document.createElement("div");
       main.className = "dmain flash-main";
@@ -4874,7 +4878,7 @@
       main.append(fg.head, wrap, fg.missing);
       fg.aside = joinAside("");
       el("flashStage").replaceChildren(fg.aside, main);
-      fg.scene = Sea.create(canvas, { cheer: function () { Sound.bell(); } });
+      fg.scene = Sea.create(canvas, { cheer: function () { Sound.bell(); }, skin: b.skin });
     }
 
     var names = b.names || {}, order = b.phones || [];
@@ -4918,15 +4922,23 @@
           .then(function () { if (fg) delete fg.sinking[p.id]; });
       }
     });
+    var plane = b.skin === "plane";
     fg.head.textContent = !b.live ? "Baigta" :
-      b.phase === "lobby" ? "Jungiamės: laiveliai prie kranto" :
-      b.phase === "pause" ? "⏸ Pauzė: niekas neskęsta" :
-      "⛵ " + n.sail + (n.wet ? " · 🌊 " + n.wet : "") + (n.down ? " · 💤 " + n.down : "") + (n.port ? " · ⚓ " + n.port : "");
+      b.phase === "lobby" ? (plane ? "Jungiamės: lėktuvai aerodrome" : "Jungiamės: laiveliai prie kranto") :
+      b.phase === "pause" ? (plane ? "⏸ Pauzė: niekas nekrenta" : "⏸ Pauzė: niekas neskęsta") :
+      (plane ? "✈ " : "⛵ ") + n.sail + (n.wet ? (plane ? " · 📉 " : " · 🌊 ") + n.wet : "") + (n.down ? " · 💤 " + n.down : "") +
+      (n.port ? (plane ? " · 🛬 " : " · ⚓ ") + n.port : "");
   }
 
   el("flashClose").addEventListener("click", closeFlash);
   el("flashGo").addEventListener("click", function () { setFlashPhase("sail"); });
   el("flashPause").addEventListener("click", function () { setFlashPhase("pause"); });
+  el("flashSkin").addEventListener("click", function () {
+    var to = fg.board.skin === "plane" ? "boat" : "plane", k = el("flashSkin");
+    k.disabled = true;
+    rpc("teacher_flash_skin", { p_token: token, p_game: fg.board.id, p_skin: to })
+      .then(refreshFlash).catch(flashFail).then(function () { k.disabled = false; });
+  });
   el("flashStop").addEventListener("click", function () {
     if (!confirm("Baigti žaidimą?")) return;
     rpc("teacher_flash_stop", { p_token: token, p_game: fg.board.id }).then(refreshFlash).catch(flashFail);
