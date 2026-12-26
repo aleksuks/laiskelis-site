@@ -123,6 +123,7 @@
   .verdict { text-align: center; font-weight: 700; font-size: 22px; padding: 10px; border-radius: 14px; color: #fff; }
   .verdict.ok { background: var(--green); }
   .verdict.bad { background: var(--red); }
+  .verdict.sent { background: var(--ink); }
 
   /* result */
   .score { text-align: center; }
@@ -520,6 +521,8 @@
     <p id="qError" class="msg" hidden></p>
   </div>
 
+  <div id="wait" class="screen" hidden><p class="note">Tuoj pradėsime.</p></div>
+
   <div id="result" class="screen" hidden>
     <div class="score"><h1 id="resultTitle">Testas baigtas!</h1><div class="rosette" role="img" id="rosette"><div class="grade" id="grade"></div></div><div class="of" id="of"></div><div class="goal-line" id="goalLine" hidden></div></div>
     <p class="sub practice-note" id="practiceNote" hidden>Pasikartojimas: rezultatas niekur neįrašomas.</p>
@@ -659,7 +662,7 @@
 <script>
 (function () {
   var el = function (id) { return document.getElementById(id); };
-  var SCREENS = ["login", "mood", "rule", "question", "result", "stats", "pinView", "game", "draw", "who", "flash", "alien"];
+  var SCREENS = ["login", "mood", "rule", "question", "wait", "result", "stats", "pinView", "game", "draw", "who", "flash", "alien"];
   var TOKEN_KEY = "mokinys.token";
 
   var QUESTION_SECONDS = 30;   // per question; a timeout counts as wrong
@@ -856,6 +859,7 @@
   /* ---------- state: a live quiz, or the stats ---------- */
 
   function refresh() {
+    stopTurn();
     return rpc("teacher_student_state", { p_token: token }).then(function (res) {
       run = res.run;
       if (run) run.order = scramble(run.content, run.id + "|" + res.name);
@@ -904,6 +908,7 @@
   // and student, so a reload resumes the same sequence.
   function scramble(content, seed) {
     var n = content.questions.length;
+    if (content.paced) return content.questions.map(function (_, i) { return i; });   // everyone on the same one
     var cuts = [0, n];
     (content.parts || []).forEach(function (p) { cuts.push(p.from, p.to); });
     cuts = cuts.filter(function (c, k) { return c >= 0 && c <= n && cuts.indexOf(c) === k; })
@@ -940,11 +945,78 @@
 
   function route() {
     if (!run.mood && !run.practice) { showMood(); return; }
+    if (run.content.paced && !run.practice) { showTurn(); return; }
     var next = firstOpen();
     if (next === -1) { showResult(); return; }
     var part = partStartingAt(next);
     if (part && !seenRule[next]) { showRule(part, next); return; }
     showQuestion(next);
+  }
+
+  /* ---------- the paced quiz (282): the teacher opens and reveals each question ---------- */
+
+  var turnPoll = null;
+  function showTurn() {
+    if (!turnPoll) turnPoll = setInterval(pollTurn, 1500);
+    pollTurn();
+  }
+  function stopTurn() { clearInterval(turnPoll); turnPoll = null; }
+
+  function pollTurn() {
+    if (!token || !run) return stopTurn();
+    if (document.hidden || sending || screen === "mood") return;
+    var id = run.id;
+    rpc("teacher_student_step", { p_token: token, p_run: id }).then(function (t) {
+      if (!turnPoll || !run || run.id !== id || sending || screen === "mood") return;
+      if (!t.live) { stopTurn(); showResult(); return; }
+      var i = t.step;
+      if (i < 0) { if (screen !== "wait") show("wait"); return; }
+      if (screen !== "question" || current !== i) {
+        if (!t.shown) run.correct[i] = null;
+        showQuestion(i);
+        if (run.answers[i] !== null) sent(run.answers[i]);
+      }
+      if (t.shown && !el("tiles").classList.contains("done")) reveal(i, t.correct);
+    }).catch(function (err) { signedOut(err); });   // a missed poll: the next one tries again
+  }
+
+  // Answered, not yet revealed: only the own pick is marked.
+  function sent(choice) {
+    clearTimers();
+    freezeTimer();
+    Array.prototype.forEach.call(el("tiles").children, function (b, c) {
+      b.disabled = true;
+      b.style.opacity = c === choice ? "" : "0.3";
+    });
+    var v = el("verdict");
+    v.className = "verdict sent";
+    v.textContent = choice === -1 ? "Laikas baigėsi" : "Atsakyta";
+    v.hidden = false;
+  }
+
+  function reveal(i, correct) {
+    clearTimers();
+    freezeTimer();
+    var choice = run.answers[i], before = score(), right = choice === correct;
+    run.correct[i] = correct;
+    var q = run.content.questions[i];
+    el("tiles").classList.add("done");
+    Array.prototype.forEach.call(el("tiles").children, function (b, c) {
+      b.disabled = true;
+      b.style.opacity = "";
+      if (c === correct) b.classList.add("right");
+      if (c === choice) b.classList.add("picked");
+    });
+    if (q.kind !== "translate") el("blank").textContent = q.options[correct];
+    var row = q.card && q.row !== undefined && el("qCard").querySelectorAll("tr")[q.row];
+    if (row) row.classList.add("hit");
+    var v = el("verdict");
+    v.className = "verdict " + (right ? "ok" : "bad");
+    if (right) Sound.right(); else Sound.wrong();
+    v.textContent = right ? "Teisingai" : (choice === null || choice === -1 ? "Laikas baigėsi" : "Neteisingai");
+    v.hidden = false;
+    renderScore();
+    milestone(before, score());
   }
 
   /* ---------- mood ---------- */
@@ -1135,6 +1207,7 @@
     var buttons = Array.prototype.slice.call(el("tiles").children);
     buttons.forEach(function (b) { b.disabled = true; });
     var before = score();
+    var paced = run.content.paced && !run.practice;
 
     var call = run.practice
       ? Promise.resolve({ right: choice === run.key[i], correct: run.key[i] })
@@ -1142,6 +1215,7 @@
     call.then(function (res) {
       sending = false;
       run.answers[i] = choice;
+      if (paced) { sent(choice); return; }   // shown when the teacher shows it
       run.correct[i] = res.correct;
 
       el("tiles").classList.add("done");

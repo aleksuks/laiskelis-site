@@ -169,6 +169,7 @@
 <div class="full" id="quiz" hidden>
   <div class="bar">
     <h2 class="full-title" id="quizTitle"></h2>
+    <button class="btn" type="button" id="quizTurn" hidden></button>
     <button class="btn" type="button" id="quizStop" hidden>Baigti testą</button>
     <button class="btn quiet" type="button" id="quizCsv" hidden>CSV</button>
     <button class="btn" type="button" id="quizDraw" hidden>Piešimas →</button>
@@ -183,6 +184,7 @@
       <p>laiskelis.lt/mokinys</p>
       <p class="joined" id="quizJoined"></p>
     </aside>
+    <div id="turn" hidden></div>
     <div class="runners" id="runners"></div>
   </div>
 </div>
@@ -2807,6 +2809,7 @@
     el("quizTitle").textContent = "Testai: " + quizClass.grade + " klasė";
     el("quizStop").hidden = el("quizCsv").hidden = el("quizNew").hidden = el("quizDraw").hidden = true;
     el("quizBoard").hidden = true;
+    el("quizTurn").hidden = true;
     el("quizPick").hidden = false;
     el("quizPick").replaceChildren();
     rpc("teacher_quizzes_for", { p_token: token, p_grade: quizClass.grade }).then(function (list) {
@@ -2898,16 +2901,70 @@
   function refreshBoard() {
     var wasLive = board && board.live ? board.id : null;
     return rpc("teacher_run_board", { p_token: token, p_class: quizClass.id }).then(function (res) {
-      board = res;
+      // the paced quiz (282) also says which question is open
+      if (!res || !res.live || res.title !== "Kalėdų viktorina") return [res, null];
+      return rpc("teacher_run_turn", { p_token: token, p_run: res.id }).then(function (t) { return [res, t]; });
+    }).then(function (both) {
+      board = both[0];
+      turn = both[1];
       quizClass.live_run = board && board.live ? board.id : null;
       if (board) renderBoard();
       if (board && board.live) startPoll(); else stopPoll();
-      if (allFinished(board)) autoStop(board.id);
+      if (!turn && allFinished(board)) autoStop(board.id);
       else if (wasLive && board && !board.live && board.id === wasLive && !el("quiz").hidden) {
         if (!isParty()) scheduleBack();
         else if (board.students.length) { confetti(el("runners").firstElementChild); Sound.fanfare(); }
       }
     }).catch(quizFail);
+  }
+
+  // The paced quiz: question -> the answer and who picked what -> leaderboard ->
+  // the next question, each on the teacher's one button.
+  var turn = null;      // teacher_run_turn, or null (self-paced)
+  var topStep = null;   // the step whose leaderboard is up
+
+  function turnView() {
+    if (!turn || turn.step < 0) return "lobby";
+    return !turn.shown ? "question" : topStep === board.id + turn.step ? "top" : "answer";
+  }
+
+  function renderTurn() {
+    var view = turnView(), btn = el("quizTurn"), box = el("turn");
+    btn.hidden = !turn;
+    box.hidden = view !== "question" && view !== "answer";
+    el("runners").hidden = !box.hidden;
+    if (!turn) return;
+    el("quizTitle").textContent = view === "lobby" ? board.title : "Klausimas " + (turn.step + 1) + " / " + board.n;
+    btn.textContent = view === "lobby" ? "Pradėti →" : view === "question" ? "Rodyti atsakymą" :
+      view === "answer" ? "Lyderiai →" : turn.step + 1 < board.n ? "Kitas klausimas →" : "Pabaiga →";
+    if (box.hidden) return;
+    var q = turn.question, picks = turn.picks || [];
+    var head = document.createElement("div");
+    head.innerHTML = q.card || "";   // authored in a migration
+    var text = document.createElement("p");
+    text.style.cssText = "font-size:clamp(28px,3.2vw,56px);font-weight:700;text-align:center";
+    text.textContent = q.text;
+    var opts = q.options.map(function (o, c) {
+      var row = document.createElement("p"), right = view === "answer" && c === turn.correct;
+      row.style.cssText = "display:flex;justify-content:space-between;gap:16px;margin:8px 0;padding:10px 20px;border-radius:14px;font-size:clamp(22px,2.2vw,40px);border:3px solid " +
+        (right ? "var(--green);background:var(--green);color:#fff" : "#e3e6e4");
+      var name = document.createElement("span"), count = document.createElement("b");
+      name.textContent = (right ? "✓ " : "") + o;
+      count.textContent = view === "answer" ? picks.filter(function (p) { return p === c; }).length : "";
+      row.append(name, count);
+      return row;
+    });
+    var done = document.createElement("p");
+    done.style.cssText = "text-align:center;font-size:24px";
+    done.textContent = "Atsakė " + picks.length + " / " + board.students.length;
+    box.replaceChildren.apply(box, [head, text].concat(opts, done));
+  }
+
+  function nextTurn() {
+    if (turnView() === "answer") { topStep = board.id + turn.step; renderBoard(); return; }
+    el("quizTurn").disabled = true;
+    rpc("teacher_run_step", { p_token: token, p_run: board.id }).then(refreshBoard).catch(quizFail)
+      .then(function () { el("quizTurn").disabled = false; });
   }
 
   // A test ends by itself once everyone who joined has answered every
@@ -2971,6 +3028,9 @@
       if (party && partyPoints(a) !== partyPoints(b)) return partyPoints(b) - partyPoints(a);
       return (short[a.id] || "").localeCompare(short[b.id] || "", "lt");
     });
+    renderTurn();
+    // off screen the rows stay as last shown, so the next leaderboard slides from there
+    if (el("runners").hidden) return;
     var flags = runFlags(board.students);
     if (party) placeMoves(rows);
     var slide = party && slideRunners();
@@ -3060,6 +3120,7 @@
   el("quizClose").addEventListener("click", closeQuiz);
   el("quizNew").addEventListener("click", showPick);
   el("quizDraw").addEventListener("click", startPartyDraw);
+  el("quizTurn").addEventListener("click", nextTurn);
   el("quizBoard").addEventListener("click", cancelBack);
   el("quizCsv").addEventListener("click", cancelBack);
 
