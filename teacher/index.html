@@ -2748,6 +2748,10 @@
     el("quizError").hidden = false;
   }
 
+  // The family's Christmas quiz (281): its board is a leaderboard by right
+  // answers. Every other quiz shows progress only, never scores.
+  function isParty() { return board.title === "Kalėdų viktorina"; }
+
   function openQuiz() {
     quizClass = current;
     el("quizError").hidden = true;
@@ -2864,7 +2868,10 @@
       if (board) renderBoard();
       if (board && board.live) startPoll(); else stopPoll();
       if (allFinished(board)) autoStop(board.id);
-      else if (wasLive && board && !board.live && board.id === wasLive && !el("quiz").hidden) scheduleBack();
+      else if (wasLive && board && !board.live && board.id === wasLive && !el("quiz").hidden) {
+        if (!isParty()) scheduleBack();
+        else if (board.students.length) { confetti(el("runners").firstElementChild); Sound.fanfare(); }
+      }
     }).catch(quizFail);
   }
 
@@ -2907,17 +2914,17 @@
   var AWAY_S = 10;
 
   function renderBoard() {
-    var n = board.n;
+    var n = board.n, party = isParty();
     var short = shortNames(quizClass.students);
     // Loreta's students (162) aren't on the roster; the board carries their name.
     var guests = board.students.filter(function (r) { return r.guest; });
-    guests.forEach(function (r) { short[r.id] = r.guest + " (L)"; });
+    guests.forEach(function (r) { short[r.id] = r.guest + (party ? "" : " (L)"); });
     el("quizTitle").textContent = board.title + (board.live ? "" : ": baigta");
     el("quizStop").hidden = !board.live;
     el("quizCsv").hidden = el("quizNew").hidden = board.live;
     el("quizPick").hidden = true;
     el("quizBoard").hidden = false;
-    el("quizJoined").textContent = "Prisijungė " + (board.students.length - guests.length) + " iš " + quizClass.students.length +
+    el("quizJoined").textContent = party ? "Prisijungė " + board.students.length : "Prisijungė " + (board.students.length - guests.length) + " iš " + quizClass.students.length +
       (guests.length ? " + " + guests.length + " Loretos" : "");
     // Once it ends nobody needs the QR code: the finished pile takes its place.
     el("joinArt").src = board.live ? "../mokinys/qr.svg" : "art/hero-quiz-done.png";
@@ -2925,25 +2932,27 @@
     el("quizBoard").classList.toggle("ended", !board.live);
 
     var rows = board.students.slice().sort(function (a, b) {
+      // the leaderboard: most right answers first, the faster one on a tie
+      if (party && (a.correct !== b.correct || a.avg_ms !== b.avg_ms)) return b.correct - a.correct || a.avg_ms - b.avg_ms;
       return (short[a.id] || "").localeCompare(short[b.id] || "", "lt");
     });
     var flags = runFlags(board.students);
     var frag = document.createDocumentFragment();
-    rows.forEach(function (r) {
+    rows.forEach(function (r, i) {
       var row = document.createElement("div");
       row.className = "runner" + (r.answered >= n ? " done" : "");
       var name = document.createElement("span");
       name.className = "who";
-      name.textContent = (short[r.id] || "?") + (flags[r.id] ? " " + flags[r.id] : "") +
+      name.textContent = (party && r.correct ? (["🥇", "🥈", "🥉"][i] || (i + 1) + ".") + " " : "") + (short[r.id] || "?") + (flags[r.id] ? " " + flags[r.id] : "") +
         (board.live && r.away_s >= AWAY_S ? " 💤" : "");
       var track = document.createElement("span");
       track.className = "track";
       var fill = document.createElement("i");
-      fill.style.width = (100 * r.answered / n) + "%";
+      fill.style.width = (100 * (party ? r.correct : r.answered) / n) + "%";
       track.appendChild(fill);
       var count = document.createElement("span");
       count.className = "count";
-      count.textContent = r.answered + "/" + n;
+      count.textContent = party ? "✓ " + r.correct : r.answered + "/" + n;
       var speed = document.createElement("span");
       speed.className = "speed";
       speed.textContent = r.answered ? Math.round(r.avg_ms / 1000) + " s" : "";
