@@ -2748,9 +2748,13 @@
     el("quizError").hidden = false;
   }
 
-  // The family's Christmas quiz (281): its board is a leaderboard by right
-  // answers. Every other quiz shows progress only, never scores.
+  // The family's Christmas quiz (281): its board is a leaderboard by points.
+  // Every other quiz shows progress only, never scores.
   function isParty() { return board.title === "Kalėdų viktorina"; }
+  // A right answer = 100 points at once, down to 50 at the full 30 s.
+  // ponytail: uses the player's average time over all answers (all the board
+  // sends); per-answer points need a field in teacher_run_board.
+  function partyPoints(r) { return Math.round(r.correct * (100 - 50 * Math.min(r.avg_ms || 0, 30000) / 30000)); }
 
   function openQuiz() {
     quizClass = current;
@@ -2932,8 +2936,7 @@
     el("quizBoard").classList.toggle("ended", !board.live);
 
     var rows = board.students.slice().sort(function (a, b) {
-      // the leaderboard: most right answers first, the faster one on a tie
-      if (party && (a.correct !== b.correct || a.avg_ms !== b.avg_ms)) return b.correct - a.correct || a.avg_ms - b.avg_ms;
+      if (party && partyPoints(a) !== partyPoints(b)) return partyPoints(b) - partyPoints(a);
       return (short[a.id] || "").localeCompare(short[b.id] || "", "lt");
     });
     var flags = runFlags(board.students);
@@ -2948,7 +2951,7 @@
       var track = document.createElement("span");
       track.className = "track";
       var fill = document.createElement("i");
-      fill.style.width = (100 * (party ? r.correct : r.answered) / n) + "%";
+      fill.style.width = (party ? partyPoints(r) / n : 100 * r.answered / n) + "%";
       track.appendChild(fill);
       var count = document.createElement("span");
       count.className = "count";
@@ -2966,6 +2969,13 @@
         mood.appendChild(face);
       }
       row.append(name, track, count, speed, mood);
+      if (party) {
+        var pts = document.createElement("b");
+        pts.style.textAlign = "right";
+        pts.textContent = partyPoints(r) + " t.";
+        row.insertBefore(pts, mood);
+        row.style.gridTemplateColumns = "minmax(5em, 9em) minmax(40px, 1fr) 2.6em 2.2em 4.6em 1.5em";
+      }
       frag.appendChild(row);
     });
     el("runners").replaceChildren(frag);
