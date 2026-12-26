@@ -14,6 +14,9 @@ var Draw = (function () {
 
   var SIZE = 320;
   var CRAYONS = ["#2B2320", "#96150D", "#C2571A", "#D8A02B", "#5C7A33", "#2E6B63", "#2C4C7C", "#B5567F", "#FFFFFF"];
+  // The Christmas quiz's drawing round (281): the guesser picks from this list. Same words as the
+  // set "Kalėdų piešiniai" (DRAW in school-db/teacher_quiz_kaledos_seima.py): change both.
+  var PARTY = ["eglutė", "besmegenis", "dovana", "žvakė", "žvaigždė", "snaigė", "elnias", "Kalėdų Senelis", "angelas", "varpelis", "kaminas", "rogės", "mandarinas", "kojinė", "megztinis", "silkė", "pačiūžos", "pirštinė", "vištiena", "karvė"];
   var WIDTHS = [4, 9, 16];
   var ERASER_RADII = [7, 14, 24];      // fatter than the nib in the same slot
   var MAX_STROKES = 900, MAX_POINTS = 12000, UNDO_STEPS = 40, MIN_STEP = 2.5;   // tuning knobs
@@ -274,6 +277,6 @@ var Draw = (function () {
   // The sentence with the classmate in it: Cyrillic in the Russian, as is in the Lithuanian.
   function fill(text, name, ru) { return String(text || "").split("{N}").join(ru ? cyr(name) : name || ""); }
 
-  return { SIZE: SIZE, CRAYONS: CRAYONS, WIDTHS: WIDTHS, empty: empty, isValid: isValid, svg: svg, paint: paint,
+  return { SIZE: SIZE, PARTY: PARTY, CRAYONS: CRAYONS, WIDTHS: WIDTHS, empty: empty, isValid: isValid, svg: svg, paint: paint,
            pad: pad, eraseAt: eraseAt, cyr: cyr, fill: fill };
 })();

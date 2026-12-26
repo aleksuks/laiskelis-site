@@ -171,6 +171,7 @@
     <h2 class="full-title" id="quizTitle"></h2>
     <button class="btn" type="button" id="quizStop" hidden>Baigti testą</button>
     <button class="btn quiet" type="button" id="quizCsv" hidden>CSV</button>
+    <button class="btn" type="button" id="quizDraw" hidden>Piešimas →</button>
     <button class="btn quiet" type="button" id="quizNew" hidden>Kitas testas</button>
     <button class="btn quiet" type="button" id="quizClose">Uždaryti</button>
   </div>
@@ -472,7 +473,7 @@
 <script src="sound.js?v=202612031600"></script>
 <script src="insights.js?v=202611111500"></script>
 <script src="plants.js?v=202611121200"></script>
-<script src="draw.js?v=202610291300"></script>
+<script src="draw.js?v=202612261600"></script>
 <script src="who.js?v=202612171300"></script>
 <script src="alien.js?v=202612101200"></script>
 <script src="person.js?v=202612101200"></script>
@@ -2774,7 +2775,7 @@
     stopPoll();
     cancelBack();
     el("quizTitle").textContent = "Testai: " + quizClass.grade + " klasė";
-    el("quizStop").hidden = el("quizCsv").hidden = el("quizNew").hidden = true;
+    el("quizStop").hidden = el("quizCsv").hidden = el("quizNew").hidden = el("quizDraw").hidden = true;
     el("quizBoard").hidden = true;
     el("quizPick").hidden = false;
     el("quizPick").replaceChildren();
@@ -2926,6 +2927,7 @@
     el("quizTitle").textContent = board.title + (board.live ? "" : ": baigta");
     el("quizStop").hidden = !board.live;
     el("quizCsv").hidden = el("quizNew").hidden = board.live;
+    el("quizDraw").hidden = board.live || !party;
     el("quizPick").hidden = true;
     el("quizBoard").hidden = false;
     el("quizJoined").textContent = party ? "Prisijungė " + board.students.length : "Prisijungė " + (board.students.length - guests.length) + " iš " + quizClass.students.length +
@@ -3019,6 +3021,7 @@
   el("quizBtn").addEventListener("click", openQuiz);
   el("quizClose").addEventListener("click", closeQuiz);
   el("quizNew").addEventListener("click", showPick);
+  el("quizDraw").addEventListener("click", startPartyDraw);
   el("quizBoard").addEventListener("click", cancelBack);
   el("quizCsv").addEventListener("click", cancelBack);
 
@@ -3921,6 +3924,90 @@
     }).catch(drawFail);
   }
 
+  /* The Christmas quiz's last round (281): the drawing game with a pick list on the phones.
+     A right pick is 100 points in the first 9 s, 20 less every 9 s after (20 at least); the
+     artist gets about half: 60, 40, 40, 20, 20. Stored as the game's own 1-5 points
+     (x PARTY_PT), and the end shows them together with the quiz's points. */
+  var PARTY_SET = "Kalėdų piešiniai", PARTY_PT = 20, PARTY_STEP_S = 9;
+
+  function isPartyDraw() { return !!(dg && dg.board && dg.board.set && dg.board.set.title === PARTY_SET); }
+  function partyHit(c) { return !!c.guess && !!c.prompt && c.guess === c.prompt.w; }
+
+  function startPartyDraw() {
+    var cls = quizClass;
+    el("quizDraw").disabled = true;
+    rpc("teacher_draw_sets_for", { p_token: token, p_grade: cls.grade }).then(function (sets) {
+      var set = sets.filter(function (s) { return s.title === PARTY_SET; })[0];
+      if (!set) throw apiError("teacher_bad");
+      return rpc("teacher_draw_start", { p_token: token, p_class: cls.id, p_set: set.id, p_mode: "words" });
+    }).then(function () {
+      closeQuiz();
+      openDraw();
+    }).catch(quizFail).then(function () { el("quizDraw").disabled = false; });
+  }
+
+  // When each pick came in, as this board saw it.
+  // ponytail: to the poll (2 s); exact times need guessed_at in teacher_draw_board.
+  function partyClock(b) {
+    if (!isPartyDraw() || b.phase !== "guess") return;
+    dg.left = dg.left || {};
+    b.cards.forEach(function (c) {
+      var key = b.id + ":" + b.round + ":" + c.id;
+      if (c.guessed && !(key in dg.left)) dg.left[key] = b.left_s;
+    });
+  }
+  // 1-5; a pick this board never saw (the last second, or a reload) counts as the slowest.
+  function partySpeed(b, c) {
+    var left = (dg.left || {})[b.id + ":" + b.round + ":" + c.id] || 0;
+    return Math.max(1, Math.min(5, Math.ceil(left / PARTY_STEP_S)));
+  }
+
+  // Once per round, when the drawings are shown: the right picks get their points.
+  function partyScore() {
+    var b = dg.board, key = b.id + ":" + b.round;
+    if (!isPartyDraw() || b.phase !== "reveal" || dg.scored === key) return;
+    dg.scored = key;
+    var jobs = [rpc("teacher_run_board", { p_token: token, p_class: dg.cls.id }).then(function (q) { if (dg) dg.quiz = q; })];
+    (b.cards || []).filter(partyHit).forEach(function (c) {
+      var guess = partySpeed(b, c), pts = { guess: guess, draw: Math.ceil(guess / 2) };
+      ["draw", "guess"].forEach(function (side) {
+        if (!c[side + "_pts"]) jobs.push(rpc("teacher_draw_score", { p_token: token, p_game: b.id, p_student: c.id, p_side: side, p_pts: pts[side] }));
+      });
+    });
+    Promise.all(jobs).then(refreshDraw).catch(function (err) { if (dg) dg.scored = null; drawFail(err); });
+  }
+
+  function renderPartyTotal() {
+    var b = dg.board, names = b.names || {}, sum = {};
+    (dg.quiz && dg.quiz.title === "Kalėdų viktorina" ? dg.quiz.students : []).forEach(function (r) { sum[r.id] = { quiz: partyPoints(r), draw: 0 }; });
+    Object.keys(b.points || {}).forEach(function (id) { (sum[id] = sum[id] || { quiz: 0, draw: 0 }).draw = b.points[id] * PARTY_PT; });
+    var ids = Object.keys(sum).sort(function (x, y) { return sum[y].quiz + sum[y].draw - sum[x].quiz - sum[x].draw; });
+    var box = document.createElement("div");
+    // one column up to ten players, two beyond that, read top to bottom
+    var perCol = ids.length > 10 ? Math.ceil(ids.length / 2) : Math.max(ids.length, 1);
+    box.style.cssText = "grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; " +
+      "column-gap: 4vw; grid-template-rows: repeat(" + perCol + ", auto); font-size: clamp(16px, " + (ids.length > 10 ? 2 : 2.8) + "vw, 48px)";
+    ids.forEach(function (id, i) {
+      var row = document.createElement("div");
+      row.className = "runner";
+      row.style.cssText = "grid-template-columns: minmax(0, 1fr) 3.4em 2.8em 4em; font-size: 1em";
+      [["span", (["🥇", "🥈", "🥉"][i] || (i + 1) + ".") + " " + (names[id] || "?"), "who"],
+       ["span", "❓ " + sum[id].quiz, ""], ["span", "🖍 " + sum[id].draw, ""],
+       ["b", sum[id].quiz + sum[id].draw + " t.", ""]].forEach(function (x, k) {
+        var n = document.createElement(x[0]);
+        n.textContent = x[1];
+        n.className = x[2];
+        if (k) n.style.textAlign = "right";
+        if (k === 1 || k === 2) n.style.cssText += "; font-size: 0.7em; color: var(--ink-dim)";
+        row.appendChild(n);
+      });
+      box.appendChild(row);
+    });
+    el("drawStage").replaceChildren(box);
+    var key = b.id + ":" + b.round;
+    if (dg.party !== key && ids.length) { dg.party = key; confetti(box.firstElementChild); Sound.fanfare(); }
+  }
+
   function closeDraw() {
     dgStopPoll();
     cerClear();
@@ -3988,8 +4075,10 @@
       dg.board = b;
       if (!b || !b.live) dgStopPoll();
       if (b && was !== b.phase + ":" + b.round) { dg.step = 0; dg.open = false; }
+      if (b) partyClock(b);
       autoAdvance();
       renderDraw();
+      if (b) partyScore();
     }).catch(drawFail);
   }
 
@@ -4087,7 +4176,7 @@
     if (m !== "top") dg.cerKey = null;
     el("drawStop").hidden = !live;
     el("drawNew").hidden = m === "pick" || live;
-    el("drawLeaders").hidden = m === "pick" || m === "top";
+    el("drawLeaders").hidden = m === "pick" || m === "top" || isPartyDraw();
     el("drawMore").hidden = !(live && m === "game" && (phase === "draw" || phase === "guess"));
     el("drawBack").hidden = !(m === "game" && phase === "reveal" || m === "top" && dg.beat > 0);
     el("drawNext").hidden = m === "pick" || (!live && !(m === "top" && dg.beat < CER_BEATS - 1));
@@ -4175,7 +4264,7 @@
 
   function renderDrawReveal() {
     var b = dg.board, names = b.names || {}, list = revealCards();
-    if (dg.step >= list.length) return renderDrawGallery(list);
+    if (dg.step >= list.length) return isPartyDraw() ? renderPartyTotal() : renderDrawGallery(list);
     var c = list[dg.step];
     var stage = document.createElement("div");
     stage.className = "dreveal";
@@ -4189,7 +4278,17 @@
     g.className = "dguess";
     g.textContent = c.guess ? "„" + c.guess + "“" : "—";
     side.append(n, g);
-    if (dg.open) {
+    if (dg.open && isPartyDraw()) {
+      var hit = partyHit(c), plus = function (n) { return n ? " +" + n * PARTY_PT : ""; };
+      [["dru", promptText(c, true) + (hit ? " ✅" : " ❌")], ["", "🖍 " + (names[c.id] || "?") + plus(c.draw_pts)],
+       ["", c.guesser ? "💬 " + (names[c.guesser] || "?") + plus(c.guess_pts) : ""]].forEach(function (x) {
+        var p = document.createElement("p");
+        p.className = x[0];
+        p.textContent = x[1];
+        if (!x[0]) p.style.fontSize = "clamp(20px, 2vw, 42px)";
+        side.appendChild(p);
+      });
+    } else if (dg.open) {
       var ru = document.createElement("p");
       ru.className = "dru";
       ru.textContent = promptText(c, true);
